@@ -15,6 +15,7 @@ Every model rebuilt, and a new set of materials and light. Nothing about how the
 - Haze you can see light in: shafts between towers, halos under lamps, coloured air in the Underline
 - Wider, softer glow around lights, and a filmic colour curve
 - Four versions of every model for different distances, so the extra detail is only drawn up close
+- Automatic resolution only drops when the graphics card is what is running late, and comes back sooner
 - A pile of cartons at the depot that used to float now rests on its crates
 
 The first visit now downloads about 6 MB more, because the models are that much larger. Low quality leaves out the mirror and the haze.
