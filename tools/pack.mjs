@@ -6,7 +6,7 @@ const root = new URL('..', import.meta.url).pathname;
 const glb = fs.readFileSync(root + 'assets/generated/courierkit.glb');
 if (glb.toString('ascii', 0, 4) !== 'glTF') throw new Error('not a GLB');
 const jl = glb.readUInt32LE(12), doc = JSON.parse(glb.toString('utf8', 20, 20 + jl)), bin = glb.subarray(28 + jl);
-const names = [...fs.readFileSync(root + 'bloodshot/courierkit/main.blood', 'utf8').matchAll(/add\(mut g, mut k, "([^"]+)"/g)].map(m => m[1]);
+const names = [...fs.readFileSync(root + 'bloodshot/courierkit/main.blood', 'utf8').matchAll(/add2?\(mut g, mut k, "([^"]+)"/g)].map(m => m[1]);
 const nodes = doc.nodes.filter(n => n.mesh !== undefined);
 if (nodes.length !== names.length * 2) throw new Error(`expected ${names.length * 2} nodes, found ${nodes.length}`);
 const read = i => {
@@ -50,7 +50,7 @@ names.forEach((name, i) => {
   }
   manifest.push({ name, c: c.map(x => +x.toFixed(5)), h: h.map(x => +x.toFixed(5)), r: +Math.hypot(...h).toFixed(4), lods });
 });
-const ib = Buffer.from(new Uint16Array(idx.length % 2 ? [...idx, 0] : idx).buffer);
+if (idx.length % 2) idx.push(0); const ib = Buffer.from(new Uint16Array(idx).buffer);
 const out = zlib.gzipSync(Buffer.concat([...verts, ib]), { level: 9 });
 fs.writeFileSync(root + 'assets/generated/kit.bin', out);
 fs.writeFileSync(root + 'assets/generated/kit.json', JSON.stringify({ vertices: vcount, indices: idx.length, stride: 16, meshes: manifest }));

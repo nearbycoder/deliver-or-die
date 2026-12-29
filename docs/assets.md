@@ -1,13 +1,13 @@
 # Models and materials
 
-Every model is a Blood function in `bloodshot/courierkit/`, built from [Bloodshot](https://github.com/anomalyco/bloodshot)'s solids: rounded boxes, lathes, sweeps, smooth unions and cuts.
+Every model is a Blood function in `bloodshot/courierkit/`, built from [Bloodshot](https://github.com/anomalyco/bloodshot)'s solids: rounded boxes, lathes, sweeps, smooth unions and cuts. Car bodies are lofted through cross-sections in `coach.blood`, and foliage is leaf clusters in `green.blood`.
 
 ```sh
 bash tools/setup.sh --models   # once: Bloodshot at the pinned commit, and wgpu
 npm run assets                 # build, export one GLB, pack it
 ```
 
-1. `main.blood` lists every model by name with `add(...)`, bakes occlusion into its vertices, and writes it twice: in full and reduced to about a fifth.
+1. `main.blood` lists every model by name with `add(...)`, bakes occlusion into its vertices, and writes it twice: in full and reduced to about a fifth. Foliage uses `add2(...)` instead, with a distant version drawn by hand, because reducing loose leaves leaves gaps.
 2. Bloodshot exports `assets/generated/courierkit.glb`, a standard file you can open in Blender. It is attached to each release rather than kept in Git.
 3. `tools/pack.mjs` turns it into `kit.bin`: 16-byte vertices, 16-bit indices, sorted for the graphics card, compressed. It checks bounds, normals and counts, and stops if something is missing.
 4. The core refers to models by constants in `core/kit/ids.blood`, which the packer writes.

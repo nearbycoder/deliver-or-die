@@ -19,6 +19,15 @@ priv fn add(mut g: bloodshot.Geometry3D, mut k: Kit, _name: str, move src: blood
     k.ids.push(g.add(move mesh))
     k.ids.push(g.add(move low))
 }
+/// Foliage brings its own distant version: fewer, larger leaves. Welding leaves together would ruin them.
+priv fn add2(mut g: bloodshot.Geometry3D, mut k: Kit, _name: str, move src: bloodshot.Mesh3D, move far: bloodshot.Mesh3D) {
+    let mesh = src.clone(); let low = far.clone()
+    occlude(mut mesh); occlude(mut low)
+    let (lo, hi) = bloodshot.mesh_bounds(mesh)
+    for _ in 0..2u64 { k.sizes.push(hi.sub(lo)); k.mids.push(hi.add(lo).mul(0.5)) }
+    k.ids.push(g.add(move mesh))
+    k.ids.push(g.add(move low))
+}
 priv fn build(mut g: bloodshot.Geometry3D) -> Kit {
     let k = Kit {}
     add(mut g, mut k, "torso", torso())
@@ -162,12 +171,12 @@ priv fn build(mut g: bloodshot.Geometry3D) -> Kit {
     add(mut g, mut k, "dumpster", dumpster())
     add(mut g, mut k, "mailbox", mailbox())
     add(mut g, mut k, "bus_stop", bus_stop())
-    add(mut g, mut k, "tree_a", tree(0))
-    add(mut g, mut k, "tree_b", tree(1))
-    add(mut g, mut k, "pine", pine())
+    add2(mut g, mut k, "tree_a", tree(0,true), tree(0,false))
+    add2(mut g, mut k, "tree_b", tree(1,true), tree(1,false))
+    add2(mut g, mut k, "pine", pine(true), pine(false))
     add(mut g, mut k, "palm", palm())
-    add(mut g, mut k, "hedge", hedge())
-    add(mut g, mut k, "bush", bush())
+    add2(mut g, mut k, "hedge", hedge(true), hedge(false))
+    add2(mut g, mut k, "bush", bush(true), bush(false))
     add(mut g, mut k, "planter", planter())
     add(mut g, mut k, "traffic_cone", traffic_cone())
     add(mut g, mut k, "barrier", barrier())

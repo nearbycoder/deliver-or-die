@@ -44,7 +44,11 @@ Distant life is cheap by design. Cars and pedestrians follow lanes until they ar
 
 `web/src/main.ts` keeps the 60 Hz clock and connects the parts. It never changes rules: if a number in a menu matters to the game, it came from `dd_tell`.
 
-**Rendering.** The core writes a list of instances. A compute pass tests each against the camera and the two shadow cascades, picks one of two levels of detail, and fills indirect draw arguments, so the processor's work barely depends on how much city is in view. The scene is then drawn forward with multisampling, followed by ambient occlusion, bloom, depth of field, motion blur and tone mapping. If the graphics card falls behind, resolution drops before frame rate does.
+**Rendering.** The core writes a list of instances. A compute pass tests each against the camera and the two shadow cascades, picks one of two levels of detail, and fills indirect draw arguments, so the processor's work barely depends on how much city is in view. Buildings are drawn once for depth alone, so hidden walls cost next to nothing, and the scene is then drawn forward with multisampling, followed by ambient occlusion, bloom, depth of field, motion blur and tone mapping. If the graphics card falls behind, resolution drops before frame rate does.
+
+There are no image textures for materials. Brick, windows, rooms, shop shelves, asphalt and posters are computed from position in `shaders/scene.wgsl` and `shaders/ground.wgsl`, give a height as well as a colour, and are bent into relief from the height's screen derivatives. When a pattern becomes smaller than a pixel it fades to its average so it cannot sparkle. Two maps are made once at start-up: tiling cloud noise, and the height of every roof seen from above. The roof map tells any point how much sky it can see, which is what puts streets in soft shade. Grass (`shaders/grass.wgsl`) has no stored geometry: blades are placed around the camera from their index and hidden wherever the ground is not lawn.
+
+Wet roads, the harbour and the Underline first look for their reflection in the previous frame, then fall back to a painted skyline. The previous frame is only kept when something nearby can show it.
 
 **Sound.** `audio.ts` synthesises every effect and plays the songs in `songs.ts` one note at a time, adding layers as things get tense.
 

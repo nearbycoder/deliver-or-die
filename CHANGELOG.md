@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0, 29 December 2026
+
+The whole city, relit and refinished. Nothing about how the game plays has changed, and saves carry over.
+
+- Buildings have brick, recessed windows with rooms, blinds and curtains behind the glass, and stocked shop interiors
+- New trees, pines, hedges and bushes, lawns of real grass that parts around you, and wooded hills beyond the city
+- Drifting clouds that shade the streets, softer shadows, and streets that sit in natural shade
+- New cars, taxis and vans with pillars, mirrors, grilles and proper wheels, and paint that reflects the sky
+- Wet roads, puddles, the harbour and the Underline mirror what stands around them
+- At night, street lamps throw pools of light instead of an even glow
+- Paving, asphalt, roofs and planks have depth; billboards carry printed posters
+- The entertainment district is trimmed in neon, and its stages have working light screens
+- New film-like colour, and a new trailer and pictures to match
+
 ## 1.0.0, 29 December 2026
 
 First release.

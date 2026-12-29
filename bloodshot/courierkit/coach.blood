@@ -1,0 +1,70 @@
+/// Coachwork: smooth bodies drawn through cross-sections, then glass, trim and lamps.
+namespace bloodshot.courierkit
+
+priv fn hermite(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { let m = (c-a)*0.42; let n = (d-b)*0.42; let t2 = t*t; let t3 = t2*t; (2.0*t3-3.0*t2+1.0)*b+(t3-2.0*t2+t)*m+(3.0*t2-2.0*t3)*c+(t3-t2)*n }
+/// Shell through stations of six numbers: z, floor, shoulder height, half width, shoulder width, crown.
+/// `lean` pulls the sides in evenly, as glass does; otherwise they stay upright and turn in at the shoulder.
+priv fn shell(mut m: bloodshot.Mesh3D, slot: u32, st: [f32], crease: f32, lean: bool) {
+    let n = st.len()/6; let sub: u64 = 4; let rows = (n-1)*sub+1; let b = bloodshot.Mesh3D {}; let ring: u64 = 16
+    for i in 0..rows {
+        let k = if i/sub > n-2 { n-2 } else { i/sub }; let t = (i-k*sub).to_f32()/sub.to_f32(); let q: [f32; 6] = [0.0; 6]
+        for c in 0..6u64 { let p0 = if k == 0 { 0 } else { k-1 }; let p3 = if k+2 > n-1 { n-1 } else { k+2 }; q[c] = if c == 0 { st[k*6]+(st[k*6+6]-st[k*6])*t } else { hermite(st[p0*6+c], st[k*6+c], st[k*6+6+c], st[p3*6+c], t) } }
+        let h = q[2]-q[1]; let w = q[3]; let e = q[4]
+        for j in 0..ring {
+            let r = if j <= 8 { j } else { 16-j }; let s: f32 = if j <= 8 { 1.0 } else { -1.0 }
+            let (x, y) = if r == 0 { (0.0f32, q[1]) } else if r == 1 { (w*0.84, q[1]) } else if r == 2 { (w*(if lean { 1.0f32 } else { 0.965f32 }), q[1]+h*0.06) } else if r == 3 { (w*(if lean { 1.0+(e-1.0)*0.30 } else { 1.0f32 }), q[1]+h*0.30) } else if r == 4 { (w*(if lean { 1.0+(e-1.0)*0.62 } else { 0.996f32 }), q[1]+h*0.62) } else if r == 5 { (w*(1.0+(e-1.0)*(if lean { 0.86f32 } else { 0.30f32 })), q[1]+h*0.86) } else if r == 6 { (w*e*0.97, q[2]) } else if r == 7 { (w*e*0.56, q[2]+q[5]*0.76) } else { (0.0f32, q[2]+q[5]) }
+            b.vertex(v(x*s, y, q[0]), v(0.0,1.0,0.0), 0.0, 0.0)
+        }
+    }
+    for i in 0..rows-1 { for j in 0..ring { let a = (i*ring+j).to_u32(); let c = (i*ring+(j+1)%ring).to_u32(); let d = a+ring.to_u32(); let f = c+ring.to_u32(); tri(mut b, a, c, d); tri(mut b, c, f, d) } }
+    for g in 0..2u64 { let row = if g == 0 { 0 } else { rows-1 }; let mid = b.positions[row*ring].add(b.positions[row*ring+8]).mul(0.5); let k = b.positions.len(); b.vertex(mid, v(0.0,1.0,0.0), 0.0, 0.0); for j in 0..ring { let p = (row*ring+j).to_u32(); let q = (row*ring+(j+1)%ring).to_u32(); if g == 0 { tri(mut b, k.to_u32(), q, p) } else { tri(mut b, k.to_u32(), p, q) } } }
+    put(mut m, slot, b.creased_normals(crease), at(0.0,0.0,0.0))
+}
+priv fn tri(mut b: bloodshot.Mesh3D, i: u32, j: u32, k: u32) { b.indices.push(i); b.indices.push(j); b.indices.push(k) }
+/// The dark line round a door, on both sides.
+priv fn seam(mut m: bloodshot.Mesh3D, x: f32, y: f32, z: f32, h: f32) { for s in [-1.0f32, 1.0f32] { bx(mut m, BLK, s*(x-0.004), y, z, 0.014, h, 0.013) } }
+/// Wheel openings: a dark recess cut off at the sill, with a rolled lip round the top.
+priv fn wells(mut m: bloodshot.Mesh3D, x: f32, zs: [f32], y: f32 = 0.34, r: f32 = 0.415, sill: f32 = 0.245, lip: u32 = 0) {
+    let a0 = ((sill-y)/r).asin(); let n: u64 = 14
+    for z in zs {
+        let pts: Vec<bloodshot.Point2> = []; for i in 0..n+1 { let a = a0+(std.f32.PI-2.0*a0)*i.to_f32()/n.to_f32(); pts.push(p2(r*a.cos()-z, y+r*a.sin())) }
+        for s in [-1.0f32, 1.0f32] {
+            side(mut m, BLK, pts, 0.03, 0.0, s*(x-0.010))
+            let arc: Vec<bloodshot.Sweep3D> = []; for i in 0..n+1 { let a = a0+(std.f32.PI-2.0*a0)*i.to_f32()/n.to_f32(); arc.push(kn(s*(x-0.004), y+(r+0.012)*a.sin(), z-(r+0.012)*a.cos(), 0.028, 0.026)) }
+            sw(mut m, lip, arc, 6, 1)
+        }
+    }
+}
+priv fn plate(mut m: bloodshot.Mesh3D, y: f32, z: f32) { bx(mut m, BLK, 0.0, y, z, 0.50, 0.15, 0.022, 0.008); bx(mut m, WHT, 0.0, y, z+(if z < 0.0 { -0.008f32 } else { 0.008f32 }), 0.46, 0.115, 0.018, 0.006) }
+priv fn mirrors(mut m: bloodshot.Mesh3D, x: f32, y: f32, z: f32) { for s in [-1.0f32, 1.0f32] { tb(mut m, RUB, v(s*(x-0.10),y-0.05,z+0.02), v(s*(x+0.02),y,z), 0.018, 0.018, 6); bx(mut m, PRI, s*(x+0.07), y+0.02, z, 0.17, 0.12, 0.09, 0.04); bx(mut m, MET, s*(x+0.07), y+0.02, z+0.046, 0.13, 0.085, 0.008, 0.003) } }
+
+priv fn sedan() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    shell(mut m, PRI, [-2.18,0.36,0.58,0.70,0.90,0.02,  -2.09,0.28,0.70,0.82,0.90,0.03,  -1.78,0.25,0.79,0.875,0.89,0.05,  -1.20,0.24,0.87,0.90,0.88,0.055,  -0.78,0.24,0.92,0.90,0.88,0.03,  0.40,0.24,0.945,0.90,0.88,0.02,  1.34,0.25,0.955,0.895,0.88,0.03,  1.78,0.27,0.93,0.88,0.88,0.035,  2.08,0.31,0.85,0.83,0.90,0.02,  2.18,0.39,0.72,0.74,0.90,0.01], 32.0, false)
+    shell(mut m, GLS, [-0.98,0.86,0.90,0.76,0.92,0.03,  -0.66,0.86,1.14,0.755,0.86,0.04,  -0.26,0.86,1.38,0.745,0.80,0.045,  0.10,0.86,1.425,0.74,0.79,0.05,  0.66,0.86,1.415,0.735,0.79,0.05,  1.02,0.86,1.27,0.735,0.82,0.045,  1.52,0.86,0.93,0.74,0.92,0.03], 30.0, true)
+    shell(mut m, PRI, [-0.36,1.345,1.37,0.60,0.94,0.045,  -0.20,1.365,1.405,0.612,0.94,0.05,  0.10,1.40,1.442,0.615,0.94,0.055,  0.62,1.39,1.432,0.61,0.94,0.055,  0.84,1.345,1.375,0.60,0.94,0.045], 30.0, false)
+    for s in [-1.0f32, 1.0f32] {
+        tb(mut m, PRI, v(s*0.765,0.90,-0.93), v(s*0.606,1.385,-0.27), 0.034, 0.030, 8); tb(mut m, PRI, v(s*0.750,0.92,0.30), v(s*0.600,1.41,0.26), 0.036, 0.032, 8); tb(mut m, PRI, v(s*0.735,0.92,1.40), v(s*0.595,1.385,0.78), 0.070, 0.044, 8); tb(mut m, PRI, v(s*0.606,1.385,-0.28), v(s*0.600,1.42,0.24), 0.030, 0.030, 8); tb(mut m, PRI, v(s*0.600,1.42,0.24), v(s*0.595,1.385,0.80), 0.030, 0.032, 8)
+        tb(mut m, MET, v(s*0.792,0.945,-0.86), v(s*0.788,0.965,1.36), 0.011, 0.011, 6); bx(mut m, MET, s*0.905, 0.76, 0.12, 0.03, 0.032, 0.17, 0.012); bx(mut m, MET, s*0.905, 0.77, 1.02, 0.03, 0.032, 0.17, 0.012); bx(mut m, RUB, s*0.898, 0.30, 0.0, 0.02, 0.10, 1.86, 0.008)
+        sp(mut m, MET, s*0.62, 0.635, -2.045, 0.185, 0.110, 0.130, 2); sp(mut m, LMP, s*0.62, 0.635, -2.075, 0.150, 0.085, 0.120, 2); bx(mut m, LMP, s*0.60, 0.445, -2.165, 0.16, 0.05, 0.05, 0.02)
+        bx(mut m, RED, s*0.63, 0.745, 2.085, 0.30, 0.13, 0.12, 0.045); bx(mut m, WHT, s*0.44, 0.745, 2.115, 0.07, 0.10, 0.07, 0.02); tb(mut m, MET, v(s*0.52,0.30,2.02), v(s*0.52,0.30,2.20), 0.035, 0.035, 10)
+        tb(mut m, RUB, v(s*0.10+0.12,0.935,-0.975), v(s*0.10+0.42,1.10,-0.735), 0.010, 0.008, 5)
+    }
+    seam(mut m, 0.90, 0.60, -0.72, 0.56); seam(mut m, 0.90, 0.61, 0.31, 0.58); seam(mut m, 0.895, 0.72, 1.20, 0.36); wells(mut m, 0.90, [-1.32, 1.34]); mirrors(mut m, 0.84, 0.99, -0.62)
+    bx(mut m, BLK, 0.0, 0.625, -2.145, 0.84, 0.17, 0.07, 0.03); for i in 0..4u64 { bx(mut m, MET, 0.0, 0.565+0.040*i.to_f32(), -2.176, 0.80, 0.012, 0.02, 0.004) }; bx(mut m, MET, 0.0, 0.40, -2.16, 1.52, 0.11, 0.12, 0.05); bx(mut m, MET, 0.0, 0.42, 2.16, 1.50, 0.11, 0.12, 0.05); plate(mut m, 0.405, -2.225); plate(mut m, 0.60, 2.185)
+    m
+}
+priv fn hatch() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    shell(mut m, PRI, [-1.75,0.38,0.66,0.62,0.90,0.03,  -1.66,0.30,0.80,0.75,0.90,0.05,  -1.36,0.26,0.91,0.815,0.89,0.07,  -0.94,0.25,0.99,0.835,0.88,0.05,  0.10,0.25,1.02,0.838,0.88,0.02,  1.06,0.26,1.03,0.835,0.88,0.02,  1.48,0.29,0.98,0.80,0.89,0.02,  1.68,0.38,0.78,0.70,0.90,0.01], 32.0, false)
+    shell(mut m, GLS, [-1.14,0.93,0.98,0.70,0.92,0.04,  -0.86,0.93,1.24,0.70,0.88,0.05,  -0.50,0.93,1.48,0.695,0.83,0.05,  -0.10,0.93,1.535,0.69,0.82,0.055,  0.72,0.93,1.525,0.685,0.82,0.055,  1.10,0.93,1.42,0.68,0.84,0.045,  1.46,0.93,1.00,0.68,0.92,0.03], 30.0, true)
+    shell(mut m, SEC, [-0.58,1.445,1.47,0.58,0.94,0.045,  -0.40,1.47,1.515,0.592,0.94,0.055,  -0.05,1.505,1.555,0.595,0.94,0.060,  0.70,1.495,1.545,0.59,0.94,0.060,  1.02,1.43,1.465,0.575,0.94,0.045], 30.0, false)
+    for s in [-1.0f32, 1.0f32] {
+        tb(mut m, PRI, v(s*0.705,0.96,-1.09), v(s*0.585,1.485,-0.50), 0.034, 0.030, 8); tb(mut m, PRI, v(s*0.700,0.98,0.34), v(s*0.578,1.53,0.30), 0.040, 0.034, 8); tb(mut m, PRI, v(s*0.690,0.98,1.36), v(s*0.570,1.47,1.00), 0.070, 0.046, 8); tb(mut m, SEC, v(s*0.585,1.485,-0.50), v(s*0.575,1.535,0.20), 0.030, 0.030, 8); tb(mut m, SEC, v(s*0.575,1.535,0.20), v(s*0.570,1.47,1.02), 0.030, 0.032, 8)
+        tb(mut m, MET, v(s*0.738,1.02,-1.00), v(s*0.734,1.045,1.28), 0.011, 0.011, 6); bx(mut m, MET, s*0.843, 0.84, 0.16, 0.03, 0.032, 0.16, 0.012); bx(mut m, RUB, s*0.834, 0.33, 0.0, 0.02, 0.10, 1.40, 0.008)
+        sp(mut m, MET, s*0.52, 0.735, -1.64, 0.160, 0.160, 0.100, 2); sp(mut m, LMP, s*0.52, 0.735, -1.668, 0.130, 0.130, 0.095, 2); bx(mut m, RED, s*0.61, 0.84, 1.575, 0.15, 0.27, 0.12, 0.045); tb(mut m, RUB, v(s*0.10+0.10,1.005,-1.13), v(s*0.10+0.36,1.17,-0.92), 0.010, 0.008, 5)
+    }
+    seam(mut m, 0.838, 0.65, -0.66, 0.62); seam(mut m, 0.838, 0.65, 0.36, 0.62); wells(mut m, 0.835, [-1.10, 1.10]); mirrors(mut m, 0.78, 1.07, -0.76)
+    sw(mut m, BLK, [kn(-0.30,0.60,-1.70,0.02,0.02), kn(-0.16,0.565,-1.745,0.035,0.03), kn(0.16,0.565,-1.745,0.035,0.03), kn(0.30,0.60,-1.70,0.02,0.02)], 8, 4); bx(mut m, MET, 0.0, 0.42, -1.73, 1.30, 0.11, 0.12, 0.05); bx(mut m, MET, 0.0, 0.42, 1.66, 1.30, 0.11, 0.12, 0.05); plate(mut m, 0.42, -1.795); plate(mut m, 0.66, 1.695)
+    m
+}

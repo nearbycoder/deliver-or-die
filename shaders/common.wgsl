@@ -13,6 +13,9 @@ struct Frame {
   casc: vec4f,     // cascade radii, texel sizes
   look: vec4f,     // camera forward, tan half fov
   fx: vec4f,       // studio backdrop, studio on
+  pvp: mat4x4f,    // last frame's view, for reflections of what was on screen
+  peye: vec4f,     // last frame's eye, 1 when that picture may be used
+  hero: vec4f,     // the courier, and how far grass grows around the camera
 };
 struct Mesh { c: vec4f, h: vec4f, lod0: vec4u, lod1: vec4u };
 struct Inst { r0: vec4f, r1: vec4f, r2: vec4f, a: u32, b: u32, kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, pad: u32 };
@@ -25,10 +28,15 @@ struct Inst { r0: vec4f, r1: vec4f, r2: vec4f, a: u32, b: u32, kind: u32, p0: f3
 @group(0) @binding(6) var signTex: texture_2d_array<f32>;
 @group(0) @binding(7) var noiseTex: texture_2d<f32>;
 @group(0) @binding(8) var smp: sampler;
+@group(0) @binding(9) var topTex: texture_2d<f32>;   // roof heights above the ground, seen from above
+@group(0) @binding(10) var cloudTex: texture_2d<f32>;
+@group(0) @binding(11) var prevTex: texture_2d<f32>; // last frame at half size, distance in alpha
+@group(0) @binding(12) var edge: sampler;
 
 const PI = 3.14159265;
 const PITCH = 96.0;
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.55, 0.15)); }
 fn hash1(n: f32) -> f32 { return fract(sin(n * 12.9898) * 43758.5453); }
 fn hash2(p: vec2f) -> f32 { var q = fract(p * vec2f(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
 fn hash3(p: vec3f) -> f32 { return hash2(p.xy + p.z * 17.13); }
@@ -40,32 +48,62 @@ fn setPix(p: vec3f) { gPix = distance(p, F.eye.xyz) * F.look.w * 2.0 / F.size.y 
 fn lin(c: vec3f) -> vec3f { return pow(c, vec3f(2.2)); }
 fn unpackCol(c: u32) -> vec3f { return lin(vec3f(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u)) / 255.0); }
 
-fn skyColor(d: vec3f, soft: bool) -> vec3f {
+// Clouds are a stack of slices through one tileable texture: flat bases, bright domed tops.
+fn cover() -> f32 { return mix(0.565, 0.30, F.sky.y); }
+fn clouds(d: vec3f, c0: vec3f, slices: i32) -> vec3f {
+  if (d.y < 0.012) { return c0; }
+  var c = c0; let inv = 1.0 / (d.y + 0.11); let t = F.eye.w * 0.0011; let lod = log2(max(1.0, inv * inv * 0.42)) + select(0.0, 1.5, slices < 4); let q0 = d.xz * inv * 0.125 + vec2f(t, t * 0.4) + 0.13; let cov = cover(); let s = max(dot(d, F.sun.xyz), 0.0);
+  let wisp = textureSampleLevel(cloudTex, smp, d.xz * inv * vec2f(0.05, 0.021) + t * 0.6 + 0.4, lod).b; c = mix(c, F.sunCol.rgb * 0.16 + F.hor.rgb * 0.80, smoothstep(0.52, 0.95, wisp) * 0.42 * smoothstep(0.03, 0.30, d.y) * (1.0 - F.sky.y));
+  let toSun = F.sun.xz / max(F.sun.y, 0.25) * 0.016; let dark = mix(F.top.rgb, F.hor.rgb, 0.62) * mix(0.74, 0.44, F.sky.x) + F.sunCol.rgb * 0.018; let lit = F.sunCol.rgb * 0.36 + F.hor.rgb * 0.46; var left = 1.0; var sum = vec3f(0.0); let n = f32(slices);
+  for (var i = 0; i < slices; i++) {
+    let h = (f32(i) + 0.5) / n; let q = q0 * (1.0 + h * 0.085); let k = textureSampleLevel(cloudTex, smp, q, lod); let cut = cov + h * h * 0.20; var e0 = k.g; if (slices > 4) { e0 = mix(k.g, textureSampleLevel(cloudTex, smp, q * 3.7 + t * 1.5, lod + 1.9).g, 0.5); } let a = smoothstep(cut, cut + 0.045 + 0.05 * h, k.r - (1.0 - e0) * 0.13 + 0.03) * min(1.0, 4.6 / n);
+    if (a > 0.003) { let g = textureSampleLevel(cloudTex, smp, q + toSun, lod + 0.7).r; let l = sat(0.20 + h * 0.72 + (k.r - g) * 3.2) * mix(1.0, 0.45, F.sky.y); let e = mix(dark, lit, l) + F.sunCol.rgb * pow(s, 10.0) * (1.0 - a) * 0.28; sum += e * a * left; left *= 1.0 - a; }
+  }
+  let near = smoothstep(0.012, 0.13, d.y); return mix(c, c * left + sum, near);
+}
+// Sunlight that made it through those clouds, as slow patches drifting over the city.
+fn cloudShade(p: vec3f) -> f32 { let k = textureSampleLevel(cloudTex, smp, (p.xz - F.sun.xz / max(F.sun.y, 0.2) * p.y) * 0.00062 + F.eye.w * vec2f(0.0022, 0.0009), 2.0).r; let c = mix(0.60, 0.40, F.sky.y); return 1.0 - 0.62 * smoothstep(c - 0.05, c + 0.13, k) * F.sun.w; }
+fn dome(d: vec3f) -> vec3f {
   let up = max(d.y, 0.0); let s = max(dot(d, F.sun.xyz), 0.0);
-  var c = mix(F.hor.rgb, F.top.rgb, pow(sat(up * 1.25), 0.52));
-  c = mix(c, F.hor.rgb * 0.62 + F.bounce.rgb * 0.2, sat(-d.y * 4.0));
-  c += F.sunCol.rgb * (pow(s, 7.0) * 0.10 + pow(s, 48.0) * 0.22) * (1.0 - F.sky.y * 0.75);
+  var c = mix(F.hor.rgb, F.top.rgb, pow(sat(up * 1.22), 0.50));
+  c = mix(c, F.hor.rgb * 0.55 + F.bounce.rgb * 0.25, sat(-d.y * 4.0));
+  return c + F.sunCol.rgb * (pow(s, 6.0) * 0.085 + pow(s, 64.0) * 0.20) * (1.0 - F.sky.y * 0.75);
+}
+fn skyColor(d: vec3f, soft: bool) -> vec3f {
+  var c = dome(d); let s = max(dot(d, F.sun.xyz), 0.0);
   if (!soft) {
-    c += F.sunCol.rgb * smoothstep(0.99935, 0.99965, s) * 26.0 * (1.0 - F.sky.y);
+    c += F.sunCol.rgb * (smoothstep(0.99935, 0.99965, s) * 26.0 + pow(s, 900.0) * 1.2) * (1.0 - F.sky.y);
     let n = F.sunCol.w;
-    if (n > 0.05 && d.y > 0.0) { let g = d.xz / (d.y + 0.35) * 90.0; let id = floor(g); let h = hash2(id); let f = length(fract(g) - 0.5 - (vec2f(hash2(id + 7.0), hash2(id + 3.0)) - 0.5) * 0.6); c += vec3f(1.0, 0.96, 0.88) * step(0.93, h) * smoothstep(0.10, 0.0, f) * n * (1.0 - F.sky.y) * (0.6 + 0.4 * sin(F.eye.w * 3.0 + h * 80.0)) * 1.4; }
-    if (d.y > 0.015) {
-      let p = d.xz / (d.y + 0.12); let t = F.eye.w * 0.004; let q = p * 0.055 + vec2f(t, t * 0.4);
-      let a = noise(q).r * 0.62 + noise(q * 2.7 + 0.3).r * 0.27 + noise(q * 7.1).g * 0.11; let cov = mix(0.555, 0.26, F.sky.y);
-      let k = smoothstep(cov, cov + 0.20, a) * smoothstep(0.015, 0.16, d.y); let b = noise(q + F.sun.xz * 0.012).r * 0.62 + noise((q + F.sun.xz * 0.012) * 2.7 + 0.3).r * 0.27;
-      let lit = sat(0.62 + (a * 0.92 - b) * 3.4); let cc = mix(F.top.rgb * 0.55 + F.hor.rgb * 0.45, F.sunCol.rgb * 0.34 + F.hor.rgb * 0.75, lit) * mix(1.0, 0.48, F.sky.x);
-      c = mix(c, cc, k * 0.92);
-    }
-    c += vec3f(0.75, 0.8, 1.0) * F.size.w * 1.6 * sat(d.y + 0.3);
+    if (n > 0.05 && d.y > 0.0) { let g = d.xz / (d.y + 0.35) * 90.0; let id = floor(g); let h = hash2(id); let f = length(fract(g) - 0.5 - (vec2f(hash2(id + 7.0), hash2(id + 3.0)) - 0.5) * 0.6); c += mix(vec3f(1.0, 0.86, 0.70), vec3f(0.72, 0.84, 1.0), hash2(id + 11.0)) * step(0.92, h) * smoothstep(0.03 + 0.10 * fract(h * 91.0), 0.0, f) * n * (1.0 - F.sky.y) * (0.6 + 0.4 * sin(F.eye.w * 3.0 + h * 80.0)) * 2.2; }
+    c = clouds(d, c, select(5, 9, F.size.z > 0.9)); c += vec3f(0.75, 0.8, 1.0) * F.size.w * 1.6 * sat(d.y + 0.3);
+  } else { c = clouds(d, c, 2); }
+  return c;
+}
+// What a mirror sees when the answer is not on screen: sky, clouds and a plausible skyline.
+fn around(R: vec3f, p: vec3f, wide: f32) -> vec3f {
+  if (F.fx.w > 0.5) { return F.fx.rgb * (0.72 + 0.60 * smoothstep(-0.05, 0.75, R.y) + 0.8 * smoothstep(0.55, 0.85, R.x)); }
+  var c = clouds(R, dome(R), select(2, 3, F.size.z > 1.2)); let town = smoothstep(-40.0, 60.0, min(min(p.x, 1192.0 - p.x), min(p.z, 1110.0 - p.z))) * smoothstep(90.0, 15.0, p.y); if (town <= 0.0 || R.y > 0.75) { return c; }
+  let az = atan2(R.x, R.z) * 5.4 + p.x * 0.006 + p.z * 0.004; for (var k = 0; k < 2; k++) {
+    let a = az * (1.0 + f32(1 - k) * 0.9) + f32(k) * 5.3; let id = floor(a); let h = hash1(id + f32(k) * 37.0); let top = (0.05 + 0.42 * h * h) * select(0.62, 1.0, k == 1) + 0.05; let m = smoothstep(top + wide, top - wide, R.y) * smoothstep(0.0, 0.03 + wide, min(fract(a), 1.0 - fract(a)));
+    let fine = smoothstep(0.05, 0.02, wide); let win = mix(0.38, step(0.35, fract(a * 9.0)) * step(0.42, fract(R.y * 46.0)), fine); let lamp = mix(0.40, step(0.55, hash2(vec2f(floor(a * 9.0), floor(R.y * 46.0)))), fine) * F.sunCol.w * F.sky.z; let wall = mix(vec3f(0.62, 0.50, 0.42), vec3f(0.34, 0.42, 0.52), fract(h * 7.7)); let b = wall * (F.hor.rgb * 0.30 + F.sunCol.rgb * 0.10 * fract(h * 3.3) + F.bounce.rgb * 0.2) * (1.0 - 0.45 * win) + vec3f(1.0, 0.70, 0.38) * win * lamp * 0.9; c = mix(c, b, m * town);
   }
   return c;
 }
-fn ambient(n: vec3f) -> vec3f { let u = n.y * 0.5 + 0.5; let a = mix(F.bounce.rgb, mix(F.hor.rgb, F.top.rgb, 0.45) * 1.05, u); return mix(a, vec3f(dot(a, vec3f(0.3, 0.55, 0.15))) * vec3f(1.05, 1.0, 0.95), 0.62) * 1.75 + F.size.w * 0.5; }
+// How open a point is to the sky, read from blurred roof heights. Streets sit in soft shade, roofs do not.
+fn above(p: vec3f) -> f32 { return p.y - groundH(p.xz); }
+fn openSky(p: vec3f, n: vec3f) -> f32 {
+  if (p.x < 0.0 || p.z < 0.0 || p.x > 1152.0 || p.z > 1056.0) { return 1.0; } let y = above(p); let u = (p.xz + n.xz * 5.0) / vec2f(1152.0, 1056.0);
+  let a = textureSampleLevel(topTex, edge, u, 2.0).r; let b = textureSampleLevel(topTex, edge, (p.xz + n.xz * 13.0) / vec2f(1152.0, 1056.0), 4.6).r; let up = n.y * 0.5 + 0.5; return (1.0 - 0.34 * sat((a - y) / 4.0) * mix(1.0, 0.6, up)) * (1.0 - 0.50 * sat((b - y) / 26.0));
+}
+fn ambient(n: vec3f) -> vec3f { let u = n.y * 0.5 + 0.5; let a = mix(F.bounce.rgb * vec3f(1.08, 1.0, 0.90), mix(F.hor.rgb, F.top.rgb, 0.46), smoothstep(0.0, 1.0, u)); return mix(a, vec3f(dot(a, vec3f(0.3, 0.55, 0.15))), 0.30) * 1.82 + F.size.w * 0.5; }
 fn cascade(p: vec3f, n: vec3f, m: mat4x4f, layer: i32, texel: f32) -> f32 {
-  let q = m * vec4f(p + n * texel * 1.6, 1.0); let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
-  if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998)) || q.z > 1.0) { return -1.0; }
-  let s = 1.0 / f32(textureDimensions(shadowTex).x); var sum = 0.0;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { sum += textureSampleCompareLevel(shadowTex, shadowSmp, uv + vec2f(f32(x), f32(y)) * s * 1.15, layer, q.z - 0.0006); } }
+  let q = m * vec4f(p + n * texel * 1.7, 1.0); let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
+  if (any(uv < vec2f(0.003)) || any(uv > vec2f(0.997)) || q.z > 1.0) { return -1.0; }
+  let dim = f32(textureDimensions(shadowTex).x); let s = 1.0 / dim; let z = q.z - 0.0006;
+  // Distance to the blocker sets the softness: crisp where a foot meets the pavement, soft under a tower.
+  var hit = 0.0; var gap = 0.0; for (var k = 0; k < 4; k++) { let o = vec2f(select(-2.0, 2.0, (k & 1) == 1), select(-2.0, 2.0, k > 1)); let b = textureLoad(shadowTex, vec2i(clamp((uv + o * s) * dim, vec2f(0.0), vec2f(dim - 1.0))), layer, 0); if (b < z) { gap += z - b; hit += 1.0; } }
+  let r = clamp(0.62 + select(0.0, gap / max(hit, 1.0), hit > 0.0) * 680.0 * 0.011 / texel, 0.62, 2.6); var sum = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { sum += textureSampleCompareLevel(shadowTex, shadowSmp, uv + vec2f(f32(x), f32(y)) * s * r, layer, z); } }
   return sum / 9.0;
 }
 fn shadow(p: vec3f, n: vec3f) -> f32 {
@@ -74,19 +112,22 @@ fn shadow(p: vec3f, n: vec3f) -> f32 {
   let b = cascade(p, n, F.sh1, 1, F.casc.w); if (b < 0.0) { return 1.0; }
   return mix(b, 1.0, smoothstep(F.casc.y * 1.3, F.casc.y * 1.9, d));
 }
+fn sunlight(p: vec3f, n: vec3f) -> f32 { return shadow(p, n) * cloudShade(p); }
 // Street lamps stand at known places on every pavement, so their light can be computed instead of listed.
-fn lamps(p: vec3f, n: vec3f) -> vec3f {
-  let k = F.sunCol.w * F.sky.z; if (k < 0.02 || p.x < 0.0 || p.z < 0.0 || p.x > 1152.0 || p.z > 1056.0) { return vec3f(0.0); }
+var<private> glint: vec3f;
+// Hooded lamps: a pool below, little above. R and gloss add their streaks on wet ground.
+fn lamps(p: vec3f, n: vec3f, R: vec3f, gloss: f32) -> vec3f {
+  glint = vec3f(0.0); let k = F.sunCol.w * F.sky.z; if (k < 0.02 || p.x < 0.0 || p.z < 0.0 || p.x > 1152.0 || p.z > 1056.0) { return vec3f(0.0); }
   var sum = vec3f(0.0); let cell = floor(p.xz / PITCH); let c = (cell + 0.5) * PITCH; let l = p.xz - c;
   for (var s = 0; s < 4; s++) {
     let a = f32(s) * 1.5707963; let d = vec2f(-sin(a), -cos(a)); let r = vec2f(cos(a), -sin(a));
     var o = vec2f(0.0); var t = dot(l, r); if (dot(l, d) < -20.0) { o = -d * PITCH; }
     let q = l - o; t = dot(q, r); let u = clamp(round((t + 30.0) / 24.0), 0.0, 2.0) * 24.0 - 30.0; let at = c + o + d * 41.0 + r * u; let z = zones[clamp(u32((c.x + o.x) / PITCH), 0u, 11u) + 12u * clamp(u32((c.y + o.y) / PITCH), 0u, 10u)];
-    let v = vec3f(at.x, 4.9 + groundH(at), at.y) - p; let dd = dot(v, v); let w = 1.0 / (1.0 + dd * 0.20) * smoothstep(300.0, 60.0, dd);
+    let v = vec3f(at.x, 4.9 + groundH(at), at.y) - p; let dd = dot(v, v); let l1 = normalize(v); let w = 1.0 / (1.0 + dd * 0.12) * smoothstep(420.0, 60.0, dd) * mix(0.10, 1.0, smoothstep(-0.10, 0.62, l1.y));
     let col = select(vec3f(1.0, 0.66, 0.30), select(vec3f(1.0, 0.32, 0.75), vec3f(0.30, 0.75, 1.0), (s & 1) == 1), z == 4u);
-    sum += col * w * (0.30 + 0.70 * max(dot(n, normalize(v)), 0.0));
+    sum += col * w * (0.30 + 0.70 * max(dot(n, l1), 0.0)); if (gloss > 0.0) { let flat_ = normalize(vec3f(l1.x, l1.y * 0.55, l1.z)); let r2 = normalize(vec3f(R.x, R.y * 0.55, R.z)); glint += col * pow(max(dot(r2, flat_), 0.0), mix(60.0, 500.0, gloss)) * gloss / (1.0 + dd * 0.004); }
   }
-  return sum * k * 6.5;
+  glint *= k * 2.6; return sum * k * 5.2;
 }
 // The Underline has no sky: its light comes from neon tubes along both walls.
 fn deep(p: vec3f) -> f32 { return smoothstep(-0.6, -4.0, p.y) * step(p.z, 1066.0); }
@@ -95,19 +136,41 @@ fn groundH(p: vec2f) -> f32 { let d = distance(p, vec2f(125.0, 115.0)); return 7
 fn fogged(c: vec3f, p: vec3f) -> vec3f {
   let v = p - F.eye.xyz; let d = length(v); let dir = v / max(d, 0.001); let h = exp(-max(min(p.y, F.eye.y), 0.0) * 0.012);
   let f = 1.0 - exp(-pow(d * F.hor.w * mix(0.55, 1.0, h), 1.25)); let s = pow(max(dot(dir, F.sun.xyz), 0.0), 8.0);
-  return mix(c, mix(F.hor.rgb, F.top.rgb, sat(dir.y * 0.8 + 0.12)) + F.sunCol.rgb * s * 0.10, sat(f));
+  let far = mix(F.hor.rgb, F.top.rgb, sat(dir.y * 0.8 + 0.20)) + F.sunCol.rgb * s * 0.10; let blue = 1.0 - exp(-d * vec3f(0.00010, 0.00022, 0.00046) * F.sun.w); return mix(mix(c, far, blue), far, sat(f));
 }
-struct Surf { albedo: vec3f, rough: f32, metal: f32, glow: vec3f, ao: f32, sss: f32 };
-fn shade(s: Surf, p: vec3f, n: vec3f, v: vec3f, sh: f32) -> vec3f {
-  let L = F.sun.xyz; let H = normalize(L + v); let nl = dot(n, L); let nv = max(dot(n, v), 0.02); let nh = max(dot(n, H), 0.0);
-  let wrap = sat((nl + 0.14) / 1.14); let dif = wrap * mix(sh, 1.0, s.sss * 0.25);
-  let a = max(s.rough * s.rough, 0.004); let D = a * a / (PI * pow(nh * nh * (a * a - 1.0) + 1.0, 2.0)); let f0 = mix(vec3f(0.04), s.albedo, s.metal); let fr = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, H), 0.0), 5.0);
-  let k = (s.rough + 1.0) * (s.rough + 1.0) * 0.125; let g = 1.0 / ((max(nl, 0.0) * (1.0 - k) + k) * (nv * (1.0 - k) + k) * 4.0); let spec = fr * min(D * g, 40.0) * max(nl, 0.0) * sh;
-  let base = s.albedo * (1.0 - s.metal); var c = base * F.sunCol.rgb * dif + spec * F.sunCol.rgb;
-  c += base * ambient(n) * s.ao * mix(1.05, 0.42, deep(p));
-  c += base * F.sunCol.rgb * s.sss * pow(max(dot(-v, L), 0.0), 3.0) * 0.55 * sh;
-  let R = reflect(-v, n); let fe = f0 + (max(vec3f(1.0 - s.rough), f0) - f0) * pow(1.0 - nv, 5.0); c += mix(skyColor(R, true), ambient(n), s.rough) * fe * s.ao * mix(1.15, 0.5, s.rough);
-  let dk = deep(p); if (dk > 0.0) { c += base * neon(p, n) * dk * s.ao; } c += base * lamps(p, n) * s.ao;
-  let rim = pow(1.0 - nv, 3.5) * sat(n.y * 0.6 + 0.5); c += base * rim * F.top.rgb * 0.45 * s.ao;
+// March the mirror ray through last frame's picture. Returns colour and confidence.
+fn onScreen(p: vec3f, R: vec3f, rough: f32) -> vec4f {
+  if (F.peye.w < 0.5) { return vec4f(0.0); }
+  let dim = vec2f(textureDimensions(prevTex)); var t = 0.18; var last = 0.0;
+  for (var k = 0; k < 20; k++) {
+    let q = p + R * t; let c = F.pvp * vec4f(q, 1.0); if (c.w < 0.05) { break; } let uv = c.xy / c.w * vec2f(0.5, -0.5) + 0.5; if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { break; }
+    let d = distance(q, F.peye.xyz); let z = textureLoad(prevTex, vec2i(uv * dim), 0).a;
+    if (d > z + 0.03 && d - z < (t - last) * 1.6 + 0.35) {
+      var lo = last; var hi = t; for (var i = 0; i < 5; i++) { let m = (lo + hi) * 0.5; let e = p + R * m; let g = F.pvp * vec4f(e, 1.0); let w = g.xy / g.w * vec2f(0.5, -0.5) + 0.5; if (distance(e, F.peye.xyz) > textureLoad(prevTex, vec2i(clamp(w, vec2f(0.0), vec2f(0.999)) * dim), 0).a) { hi = m; } else { lo = m; } }
+      let e = F.pvp * vec4f(p + R * hi, 1.0); let w = e.xy / e.w * vec2f(0.5, -0.5) + 0.5; let b = min(w, 1.0 - w); let col = textureSampleLevel(prevTex, edge, w, min(0.5 + rough * 9.0 + rough * hi * 0.4, 5.0)).rgb; return vec4f(col, smoothstep(0.0, 0.10, b.x) * smoothstep(0.0, 0.10, b.y) * smoothstep(75.0, 35.0, hi));
+    }
+    last = t; t = t * 1.33 + 0.02;
+  }
+  return vec4f(0.0);
+}
+// Bend a normal by a height in metres, using screen derivatives. Works for any pattern without tangents.
+fn relief(n: vec3f, dx: vec3f, dy: vec3f, hx: f32, hy: f32) -> vec3f { let a = cross(dy, n); let b = cross(n, dx); let det = dot(dx, a); let g = sign(det) * (hx * a + hy * b); let m = max(abs(det), 1e-9); let r = g / m; return normalize(n - r / max(1.0, length(r) / 1.2)); }
+fn lawn(p: vec2f, dry: bool) -> vec3f { let b = nz(p, 0.013); let m = nz(p, 0.11); if (dry) { return mix(vec3f(0.205, 0.205, 0.052), vec3f(0.300, 0.205, 0.080), b.g) * (0.78 + 0.44 * m.g); } return mix(vec3f(0.050, 0.140, 0.022), vec3f(0.122, 0.215, 0.038), b.r) * (0.78 + 0.44 * m.g); }
+struct Surf { albedo: vec3f, rough: f32, metal: f32, glow: vec3f, ao: f32, sss: f32, coat: f32, h: f32 };
+fn surf(a: vec3f, r: f32) -> Surf { return Surf(a, r, 0.0, vec3f(0.0), 1.0, 0.0, 0.0, 0.0); }
+fn ggx(n: vec3f, h: vec3f, nl: f32, nv: f32, rough: f32) -> f32 { let a = max(rough * rough, 0.003); let nh = max(dot(n, h), 0.0); let D = a * a / (PI * pow(nh * nh * (a * a - 1.0) + 1.0, 2.0)); let k = (rough + 1.0) * (rough + 1.0) * 0.125; return min(D / ((max(nl, 0.0) * (1.0 - k) + k) * (nv * (1.0 - k) + k) * 4.0), 60.0) * max(nl, 0.0); }
+fn shade(s: Surf, p: vec3f, n: vec3f, g: vec3f, v: vec3f, sh: f32) -> vec3f {
+  let L = F.sun.xyz; let H = normalize(L + v); let nl = dot(n, L); let nv = max(dot(n, v), 0.02); let dk = deep(p); let sky = openSky(p, g);
+  let wrap = sat((nl + 0.10) / 1.10); let dif = wrap * mix(sh, 1.0, s.sss * 0.18); let f0 = mix(vec3f(0.04), s.albedo, s.metal); let vh = max(dot(v, H), 0.0); let fr = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+  let base = s.albedo * (1.0 - s.metal); let ao = s.ao * sky; var c = base * F.sunCol.rgb * dif + fr * ggx(n, H, nl, nv, s.rough) * sh * F.sunCol.rgb;
+  let am = ambient(n); c += base * am * ao * mix(1.0, 0.42, dk); c += base * s.albedo * F.sunCol.rgb * 0.075 * sat(0.6 - n.y * 0.5) * sky * (1.0 - dk);
+  c += base * F.sunCol.rgb * s.sss * (pow(max(dot(-v, L), 0.0), 3.0) * 0.75 + 0.10) * sh;
+  let fe = f0 + (max(vec3f(1.0 - s.rough), f0) - f0) * pow(1.0 - nv, 5.0); let cf = s.coat * (0.045 + 0.955 * pow(1.0 - max(dot(g, v), 0.0), 5.0)); let wetFloor = g.y > 0.9 && s.rough < 0.36 && s.metal < 0.5; let R = reflect(-v, normalize(mix(g, n, select(1.0, 0.30, s.rough < 0.35 && s.metal < 0.5)))); let sharp = s.rough < 0.36 || s.coat > 0.0;
+  if (sharp) {
+    var e = around(R, p, 0.012 + s.rough * 0.30 + select(0.0, 0.14, wetFloor)); e = mix(e, am * 0.8, s.rough * 0.8) * mix(1.0, 0.25, dk) * mix(0.55, 1.0, sky); var hit = vec4f(0.0); if (s.coat <= 0.0) { hit = onScreen(p + g * 0.03, R, s.rough); } e = mix(e, hit.rgb, hit.a);
+    c += e * fe * mix(s.ao, 1.0, s.metal * 0.65) * mix(1.1, 0.6, s.rough) * select(1.0, 1.9, wetFloor); if (s.coat > 0.0) { let rc = reflect(-v, g); c = c * (1.0 - cf) + mix(around(rc, p, 0.05) * mix(0.55, 1.0, sky), hit.rgb, hit.a) * cf + F.sunCol.rgb * ggx(g, H, dot(g, L), nv, 0.10) * 0.05 * sh * s.coat; }
+  } else { c += mix(dome(R), am, s.rough) * fe * ao * mix(1.1, 0.45, s.rough) * mix(1.0, 0.4, dk); }
+  if (dk > 0.0) { c += base * neon(p, n) * dk * s.ao; } c += base * lamps(p, n, R, select(0.0, sat(1.3 - s.rough * 3.0), wetFloor && g.y > 0.9)) * s.ao + glint;
+  let rim = pow(1.0 - nv, 4.0) * sat(n.y * 0.6 + 0.5); c += base * rim * F.top.rgb * 0.30 * ao;
   return c + s.glow;
 }

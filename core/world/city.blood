@@ -442,7 +442,7 @@ pub const HQ_I: u64 = 6
 pub const HQ_J: u64 = 4
 priv fn back(m: V3, x: f32, y: f32, z: f32) -> V3 { v3(m.x - x, m.y + y, m.z - z) }
 priv fn depot(mut c: City, mut p: Phys, m: V3) {
-    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(74.0, 0.12, 74.0), hex(14799028), hex(12958108), MAT_BRICK)
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(74.0, 0.12, 74.0), hex(12103584), hex(10853000), MAT_BRICK)
     let w = back(m, 0.0, 0.0, 16.0); block(mut c, mut p, w, v3(44.0, 8.0, 24.0), 0.0, hex(16757504), hex(3820364), MAT_PLANK)
     for i in 0..5u64 { let u = -17.0 + 8.5 * i.to_f32(); put(mut c, M_GARAGE_DOOR, back(w, u, 0.0, -12.0), 3.1415927, v3(1.7, 1.5, 1.0), if i % 2 == 0 { hex(3820364) } else { hex(16448250) }, 0) }
     put(mut c, M_U_BOX, back(w, 0.0, 6.0, -12.15), 3.1415927, v3(26.0, 2.6, 0.1), hex(3820364), hex(16757504), MAT_SIGN); tune(mut c, 63.0, 2.0, 0.0, 0.0)

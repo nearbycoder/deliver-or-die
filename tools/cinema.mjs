@@ -17,7 +17,7 @@ const SHOTS = {
   under: { s: 2.6, hour: 21, set(c, k) { k.at(528, -6.9, 760, 0); k.stack([24]); }, go(c, k, t) { c.my = 1; k.cam([1.4, 0.9, -3], [0, 1.2, 0], 0.95); } },
   balloon: { s: 2.8, hour: 10.4, set(c, k) { k.at(1006, 0.2, 205, 0); k.stack([62]); }, go(c, k, t) { c.my = 1; c.held = 2; k.cam([2.4, 1.0, -4.2], [0, 2.1, 0], 0.95); } },
   bath: { s: 3, hour: 15.5, set(c, k) { k.at(700, 0.2, 1072 - 36, 1.57); k.ride(46); k.stack([92]); k.mount(); k.run(50); }, go(c, k, t) { c.my = 1; if (k.once('hop', t > 0.9)) c.press |= 1; k.cam([3.2, 0.8, -2.6], [0, 0.7, 0], 0.9); } },
-  van: { s: 3, hour: 16.2, set(c, k) { k.at(577.4, 0.2, 560, 0); k.ride(16); k.mount(); k.run(60); }, go(c, k, t) { c.my = 1; k.cam([4.4, 1.0, 5.4 - t * 0.8], [0, 0.6, 0], 0.85); } },
+  van: { s: 3, hour: 12.4, set(c, k) { k.at(577.4, 0.2, 560, 0); k.ride(16); k.mount(); k.run(60); }, go(c, k, t) { c.my = 1; k.cam([4.4, 1.0, 5.4 - t * 0.8], [0, 0.6, 0], 0.85); } },
   fleet: { s: 3.4, hour: 7.6, set(c, k) { k.poor(); k.at(624, 9, 418, 0); k.run(30); }, go(c, k, t) { k.free([624 - 34 + t * 5, 15 - t * 1.2, 432 + 42], [624, 7, 418], 0.8); } },
   city: { s: 3.6, hour: 18.9, set(c, k) { k.at(560, 60, 700, 0); }, go(c, k, t) { k.free([760 - t * 9, 46 + t * 2, 880 - t * 12], [560, 22, 520], 0.8); } },
 };
