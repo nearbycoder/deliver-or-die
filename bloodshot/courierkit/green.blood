@@ -28,25 +28,29 @@ priv fn puffball(mut m: bloodshot.Mesh3D, slot: u32, other: u32, c: bloodshot.V3
 priv fn tree(kind: u32, fine: bool) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
     let h: f32 = if kind == 0 { 2.3 } else { 3.0 }; let sides: u64 = if fine { 9 } else { 5 }
-    sw(mut m, WOD, [kn(0.0,-0.1,0.0,0.27,0.27), kn(0.02,0.22,0.0,0.17,0.17), kn(-0.05,h*0.6,0.04,0.12,0.12), kn(0.05,h+0.7,0.0,0.06,0.06)], sides, if fine { 4 } else { 2 })
-    if fine { for i in 0..5u64 { let a = i.to_f32()*2.4+0.5; let b = h*(0.66+0.05*i.to_f32()); sw(mut m, WOD, [kn(0.0,b,0.0,0.065,0.065), kn(0.48*a.cos(),b+0.42,0.48*a.sin(),0.045,0.045), kn(0.95*a.cos(),b+1.0,0.95*a.sin(),0.018,0.018)], 6, 3) } }
+    if fine {
+        // Fluted trunk with root flare, a knot hole and forks that carry on into the crown.
+        sheet(mut m, WOD+STONE, 22, 20, { p => let t = p.y; let a = p.x*std.f32.TAU; let e = 1.0-t; let r = 0.050+0.095*e+0.150*sq(sq(sq((1.0-t*1.4).max(0.0)))); let f = 1.0+(0.09+0.30*sq(sq((1.0-t*2.0).max(0.0))))*(a*5.0+t*2.6).sin()+0.045*(a*11.0-t*7.0).sin()+0.03*(t*41.0+a*2.0).sin(); v(0.05*(t*5.0).sin()+r*f*a.cos(),-0.1+(h+0.8)*t,0.05*(t*4.0).cos()-0.05+r*f*a.sin()) }, false, true)
+        let k = Clay {}; hoop(mut k, v(0.0,0.0,0.0), 0.040, 0.014, 0.0); put(mut m, WOD+STONE, fired(k, 0.011, 160), at(0.02,h*0.50,-0.135).pitch(-1.5708)); sp(mut m, BLK, 0.02,h*0.50,-0.125, 0.036,0.042,0.012, 1)
+    } else { sw(mut m, WOD, [kn(0.0,-0.1,0.0,0.27,0.27), kn(0.02,0.22,0.0,0.17,0.17), kn(-0.05,h*0.6,0.04,0.12,0.12), kn(0.05,h+0.7,0.0,0.06,0.06)], sides, 2) }
+    if fine { for i in 0..5u64 { let a = i.to_f32()*2.4+0.5; let b = h*(0.66+0.05*i.to_f32()); sw(mut m, WOD+STONE, [kn(0.0,b-0.12,0.0,0.080,0.080), kn(0.22*a.cos(),b+0.10,0.22*a.sin(),0.058,0.058), kn(0.50*a.cos(),b+0.44,0.50*a.sin(),0.042,0.042), kn(0.95*a.cos(),b+1.0,0.95*a.sin(),0.016,0.016)], 7, 3); let g = a+0.8; sw(mut m, WOD+STONE, [kn(0.40*a.cos(),b+0.34,0.40*a.sin(),0.034,0.034), kn(0.62*g.cos(),b+0.55,0.62*g.sin(),0.022,0.022), kn(0.86*g.cos(),b+0.92,0.86*g.sin(),0.010,0.010)], 5, 2) } }
     let n: u64 = if kind == 0 { 10 } else { 12 }; let heart = v(0.0, h+(if kind == 0 { 1.0f32 } else { 1.6f32 }), 0.0)
     for i in 0..n {
         let a = i.to_f32()*2.39996+0.4; let t = (i.to_f32()+0.5)/n.to_f32()
         let r = (if kind == 0 { 1.10f32 } else { 0.84f32 })*(1.0-t*0.62)*(if i == n-1 { 0.0f32 } else { 1.0f32 })*(0.86+0.28*rr(i.to_f32()+0.2)); let y = h+0.42+(if kind == 0 { 1.55f32 } else { 2.85f32 })*t
         let s = (if kind == 0 { 0.88f32 } else { 0.80f32 })*(1.0-0.26*t)*(0.88+0.26*rr(i.to_f32()+4.2)); let c = v(r*a.cos(),y,r*a.sin())
-        put(mut m, PRI, bloodshot.Mesh3D.icosphere(1.0, if fine { 1 } else { 0 }), at(c.x,c.y,c.z).scaled(s*0.80,s*0.66,s*0.80))
-        puffball(mut m, PRI, SEC, c, heart, s, 0.84, if fine { 92 } else { 20 }, if fine { 0.185 } else { 0.40 }, i.to_f32()*3.1+1.0)
+        put(mut m, PRI, bloodshot.Mesh3D.icosphere(1.0, if fine { 1 } else { 0 }), at(c.x,c.y,c.z).scaled(s*0.70,s*0.58,s*0.70))
+        puffball(mut m, PRI, SEC, c, heart, s, 0.84, if fine { 205 } else { 20 }, if fine { 0.148 } else { 0.40 }, i.to_f32()*3.1+1.0)
     }
     m
 }
 /// Tiers of drooping boughs, each a pair of folded sprays.
 priv fn pine(fine: bool) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
-    tb(mut m, WOD, v(0.0,-0.2,0.0), v(0.0,6.6,0.0), 0.19, 0.03, if fine { 9 } else { 5 })
-    let tiers: u64 = if fine { 11 } else { 6 }
+    if fine { sheet(mut m, WOD+STONE, 16, 14, { p => let a = p.x*std.f32.TAU; let t = p.y; let r = 0.030+0.150*(1.0-t)+0.10*sq(sq((1.0-t*3.0).max(0.0))); let f = 1.0+0.10*(a*6.0+t*3.0).sin()+0.05*(t*60.0+a*3.0).sin(); v(r*f*a.cos(),-0.2+6.8*t,r*f*a.sin()) }, false, true) } else { tb(mut m, WOD, v(0.0,-0.2,0.0), v(0.0,6.6,0.0), 0.19, 0.03, 5) }
+    let tiers: u64 = if fine { 16 } else { 6 }
     for i in 0..tiers {
-        let t = i.to_f32()/tiers.to_f32(); let y = 1.0+5.7*t; let r = 1.86*(1.0-t*0.90)*(1.0-0.10*rr(i.to_f32())); let n: u64 = if fine { 15-(t*7.0).to_u64() } else { 8 }
+        let t = i.to_f32()/tiers.to_f32(); let y = 1.0+5.7*t; let r = 1.86*(1.0-t*0.90)*(1.0-0.10*rr(i.to_f32())); let n: u64 = if fine { 19-(t*9.0).to_u64() } else { 8 }
         tb(mut m, PRI, v(0.0,y-0.10,0.0), v(0.0,y+0.62*(1.2-t),0.0), r*0.52, r*0.10, if fine { 9 } else { 6 })
         for j in 0..n {
             let a = (j.to_f32()+rr(i.to_f32()*7.0+j.to_f32())*0.7)*std.f32.TAU/n.to_f32()+i.to_f32()*0.7; let l = r*(0.84+0.30*rr(i.to_f32()*3.0+j.to_f32()*1.9)); let c = a.cos(); let s = a.sin(); let w = l*(if fine { 0.27f32 } else { 0.42f32 })
@@ -61,12 +65,12 @@ priv fn pine(fine: bool) -> bloodshot.Mesh3D {
 priv fn hedge(fine: bool) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
     bx(mut m, PRI, 0.0,0.46,0.0, 1.92,0.92,0.60, if fine { 0.12 } else { 0.0 })
-    let n: u64 = if fine { 430 } else { 90 }
+    let n: u64 = if fine { 760 } else { 90 }
     for i in 0..n {
         let e = i.to_f32()*1.71+0.3; let side = i % 7; let u = rr(e)*2.0-1.0; let w = rr(e+2.1)*2.0-1.0
         let d = if side < 2 { v(0.0,0.0,-1.0) } else if side < 4 { v(0.0,0.0,1.0) } else if side < 6 { v(0.0,1.0,0.0) } else { v(if u > 0.0 { 1.0 } else { -1.0 },0.0,0.0) }
         let p = if side < 4 { v(u*0.99,0.47+0.47*w,d.z*(0.31+0.05*rr(e+4.0))) } else if side < 6 { v(u*0.99,0.93+0.08*rr(e+4.0),w*0.33) } else { v(d.x*0.98,0.47+0.47*w,(rr(e+8.0)*2.0-1.0)*0.33) }
-        leaf(mut m, if i % 3 == 0 { SEC } else { PRI }, p, d.add(jitter(e+6.0).mul(0.75)).unit(), d.add(v(0.0,0.45,0.0)).add(jitter(e+1.0).mul(0.25)).unit(), if fine { 0.075 } else { 0.17 }, rr(e+7.0)*6.283)
+        leaf(mut m, if i % 3 == 0 { SEC } else { PRI }, p, d.add(jitter(e+6.0).mul(0.75)).unit(), d.add(v(0.0,0.45,0.0)).add(jitter(e+1.0).mul(0.25)).unit(), if fine { 0.062 } else { 0.17 }, rr(e+7.0)*6.283)
     }
     m
 }
@@ -74,9 +78,9 @@ priv fn bush(fine: bool) -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
     for i in 0..5u64 {
         let a = i.to_f32()*2.39996; let r = 0.32*(i.to_f32()/5.0).sqrt(); let c = v(r*a.cos(),0.33-0.10*r,r*a.sin())
-        put(mut m, PRI, bloodshot.Mesh3D.icosphere(1.0, if fine { 1 } else { 0 }), at(c.x,c.y,c.z).scaled(0.28,0.26,0.28))
-        puffball(mut m, PRI, SEC, c, v(0.0,0.2,0.0), 0.33, 0.92, if fine { 62 } else { 14 }, if fine { 0.085 } else { 0.18 }, i.to_f32()*2.3)
+        put(mut m, PRI, bloodshot.Mesh3D.icosphere(1.0, if fine { 1 } else { 0 }), at(c.x,c.y,c.z).scaled(0.235,0.215,0.235))
+        puffball(mut m, PRI, SEC, c, v(0.0,0.2,0.0), 0.33, 0.92, if fine { 130 } else { 14 }, if fine { 0.070 } else { 0.18 }, i.to_f32()*2.3)
     }
-    if fine { for i in 0..9u64 { let a = i.to_f32()*2.39996; let q = 0.20+0.26*rr(i.to_f32()); sp(mut m, PNK, q*a.cos(),0.62-0.5*q*q-0.05*rr(i.to_f32()+3.0),q*a.sin(), 0.045,0.040,0.045, 1) } }
+    if fine { for i in 0..12u64 { let a = i.to_f32()*2.39996; let q = 0.20+0.26*rr(i.to_f32()); bloom(mut m, PNK, v(q*a.cos(),0.645-0.5*q*q-0.05*rr(i.to_f32()+3.0),q*a.sin()), 0.048, i.to_f32()*3.3) } }
     m
 }

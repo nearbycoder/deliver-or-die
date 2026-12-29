@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0, 29 December 2026
+
+Every model rebuilt, and a new set of materials and light. Nothing about how the game plays has changed, and saves carry over.
+
+- All 183 models remade with far more shape: people with faces, hands, seams and laces, vehicles with seats, dials, lamps and door seams, packages you can recognise by their parts
+- Fifteen kinds of material grown from noise, from skin, knitwear and fur to cast iron, cardboard and icing, each with its own relief and its own shine
+- Shade baked into every corner and crease of every model, with finer screen shading on top
+- Shadows that are crisp at the foot of a post and soft at the far end
+- Light passes through leaves, skin, wax, fruit and awnings
+- Still water and wet floors show a true mirror image of the city
+- The harbour is clear at the edge, with a stony bed and moving nets of light, and so is swimming in it
+- Edges catch the sky and the sun
+- Haze you can see light in: shafts between towers, halos under lamps, coloured air in the Underline
+- Wider, softer glow around lights, and a filmic colour curve
+- Four versions of every model for different distances, so the extra detail is only drawn up close
+- A pile of cartons at the depot that used to float now rests on its crates
+
+The first visit now downloads about 6 MB more, because the models are that much larger. Low quality leaves out the mirror and the haze.
+
 ## 1.1.0, 29 December 2026
 
 The whole city, relit and refinished. Nothing about how the game plays has changed, and saves carry over.

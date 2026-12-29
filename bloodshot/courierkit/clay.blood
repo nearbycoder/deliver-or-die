@@ -1,0 +1,83 @@
+/// Modelling clay. Lumps are pressed together with soft seams, dug out with soft tools, then
+/// skinned as one surface. Everything that lives, melts or was cast in a mould starts here.
+namespace bloodshot.courierkit
+
+/// kind 0 ellipsoid (a centre, r radii), 1 limb (a to b, radii r.x and r.y), 2 block (a centre, r half size, round), 3 ring.
+@derive(Copy)
+priv struct Lump { kind: u32, a: bloodshot.V3, b: bloodshot.V3, r: bloodshot.V3, k: f32, round: f32, cut: bool, two: bool, ex: bloodshot.V3, ey: bloodshot.V3, ez: bloodshot.V3 }
+priv struct Clay { lumps: Vec<Lump> = [], ripple: f32 = 0.0, pitch_: f32 = 40.0, floor_: f32 = -1.0e9, roof_: f32 = 1.0e9 }
+
+priv fn frame(pitch: f32, yaw: f32, roll: f32) -> (bloodshot.V3, bloodshot.V3, bloodshot.V3) {
+    let t = at(0.0,0.0,0.0).yaw(yaw).compose(at(0.0,0.0,0.0).pitch(pitch)).compose(at(0.0,0.0,0.0).rotated_about(v(0.0,0.0,1.0), roll))
+    let o = t.point(v(0.0,0.0,0.0))
+    (t.point(v(1.0,0.0,0.0)).sub(o), t.point(v(0.0,1.0,0.0)).sub(o), t.point(v(0.0,0.0,1.0)).sub(o))
+}
+priv fn lump(mut c: Clay, kind: u32, a: bloodshot.V3, b: bloodshot.V3, r: bloodshot.V3, k: f32, round: f32, cut: bool, two: bool, pitch: f32, yaw: f32, roll: f32) {
+    let (ex, ey, ez) = frame(pitch, yaw, roll)
+    c.lumps.push(Lump { kind, a, b, r, k, round, cut, two, ex, ey, ez })
+}
+/// Press on an ellipsoid. `two` repeats it on the other side of x = 0.
+priv fn ball(mut c: Clay, a: bloodshot.V3, r: bloodshot.V3, k: f32, two: bool = false, pitch: f32 = 0.0, yaw: f32 = 0.0, roll: f32 = 0.0) { lump(mut c, 0, a, a, r, k, 0.0, false, two, pitch, yaw, roll) }
+priv fn limb(mut c: Clay, a: bloodshot.V3, ra: f32, b: bloodshot.V3, rb: f32, k: f32, two: bool = false) { lump(mut c, 1, a, b, v(ra,rb,0.0), k, 0.0, false, two, 0.0, 0.0, 0.0) }
+priv fn block(mut c: Clay, a: bloodshot.V3, r: bloodshot.V3, round: f32, k: f32, two: bool = false, pitch: f32 = 0.0, yaw: f32 = 0.0, roll: f32 = 0.0) { lump(mut c, 2, a, a, r, k, round, false, two, pitch, yaw, roll) }
+/// Ring around its own y axis before turning.
+priv fn hoop(mut c: Clay, a: bloodshot.V3, big: f32, small: f32, k: f32, two: bool = false, pitch: f32 = 0.0, yaw: f32 = 0.0, roll: f32 = 0.0) { lump(mut c, 3, a, a, v(big,small,0.0), k, 0.0, false, two, pitch, yaw, roll) }
+/// Dig out with the same shapes.
+priv fn dig(mut c: Clay, a: bloodshot.V3, r: bloodshot.V3, k: f32, two: bool = false, pitch: f32 = 0.0, yaw: f32 = 0.0, roll: f32 = 0.0) { lump(mut c, 0, a, a, r, k, 0.0, true, two, pitch, yaw, roll) }
+priv fn groove(mut c: Clay, a: bloodshot.V3, b: bloodshot.V3, r: f32, k: f32, two: bool = false) { lump(mut c, 1, a, b, v(r,r,0.0), k, 0.0, true, two, 0.0, 0.0, 0.0) }
+priv fn slot_(mut c: Clay, a: bloodshot.V3, r: bloodshot.V3, round: f32, k: f32, two: bool = false, pitch: f32 = 0.0, yaw: f32 = 0.0, roll: f32 = 0.0) { lump(mut c, 2, a, a, r, k, round, true, two, pitch, yaw, roll) }
+
+priv fn reach_(l: Lump, p0: bloodshot.V3) -> f32 {
+    let p = if l.two { v(if (p0.x < 0.0) == (l.a.x < 0.0) { p0.x } else { -p0.x }, p0.y, p0.z) } else { p0 }
+    let q = p.sub(l.a)
+    if l.kind == 1 {
+        // Round cone after Quilez.
+        let ba = l.b.sub(l.a); let l2 = ba.dot(ba).max(1.0e-9); let rr_ = l.r.x - l.r.y; let a2 = l2 - rr_*rr_; let il = 1.0/l2
+        if a2 <= 0.0 { return (q.length() - l.r.x).min(p.sub(l.b).length() - l.r.y) }
+        let y = q.dot(ba); let z = y - l2; let w = q.mul(l2).sub(ba.mul(y)); let x2 = w.dot(w); let y2 = y*y*l2; let z2 = z*z*l2
+        let k = (if rr_ < 0.0 { -1.0f32 } else { 1.0f32 })*rr_*rr_*x2
+        if (if z < 0.0 { -1.0f32 } else { 1.0f32 })*a2*z2 > k { return (x2+z2).sqrt()*il - l.r.y }
+        if (if y < 0.0 { -1.0f32 } else { 1.0f32 })*a2*y2 < k { return (x2+y2).sqrt()*il - l.r.x }
+        return ((x2*a2*il).sqrt() + y*rr_)*il - l.r.x
+    }
+    let s = v(q.dot(l.ex), q.dot(l.ey), q.dot(l.ez))
+    if l.kind == 0 {
+        let e = v(s.x/l.r.x, s.y/l.r.y, s.z/l.r.z); let k0 = e.length()
+        let g = v(e.x/l.r.x, e.y/l.r.y, e.z/l.r.z).length()
+        if g < 1.0e-6 { return -l.r.x.min(l.r.y).min(l.r.z) }
+        return k0*(k0-1.0)/g
+    }
+    if l.kind == 2 { return bloodshot.sdf_round_box(s, l.r, l.round) }
+    bloodshot.sdf_torus(s, l.r.x, l.r.y)
+}
+impl bloodshot.SdfField for Clay {
+    fn dist(c: Clay, p: bloodshot.V3) -> f32 {
+        let d: f32 = 1.0e3
+        for i in 0..c.lumps.len() { let l = c.lumps[i]; let e = reach_(l, p); d = if l.cut { bloodshot.sdf_smax_quad(d, -e, l.k) } else { bloodshot.sdf_smin_quad(d, e, l.k) } }
+        if c.ripple > 0.0 && d.abs() < 0.05 { let f = c.pitch_; let w = p.x*f + 1.7*(p.y*f*0.43+p.z*f*0.31).sin(); d = d + c.ripple*((p.y*f*0.9 + 1.3*w.sin()).sin()*0.6 + (p.z*f*0.8+p.x*f*0.5-p.y*f*0.35).sin()*0.4) }
+        d.max(c.floor_ - p.y).max(p.y - c.roof_)
+    }
+}
+/// Skin the clay. `cell` is the finest detail kept, `tris` the budget after simplifying.
+priv fn fired(c: Clay, cell: f32, tris: u32) -> bloodshot.Mesh3D {
+    let lo = v(1.0e9,1.0e9,1.0e9); let hi = v(-1.0e9,-1.0e9,-1.0e9)
+    for i in 0..c.lumps.len() { let l = c.lumps[i]; if l.cut { continue }
+        let r = if l.kind == 1 { let k = l.r.x.max(l.r.y); v(k,k,k) } else if l.kind == 3 { let k = l.r.x+l.r.y; v(k,k,k) } else { v(l.r.x*l.ex.x.abs()+l.r.y*l.ey.x.abs()+l.r.z*l.ez.x.abs(), l.r.x*l.ex.y.abs()+l.r.y*l.ey.y.abs()+l.r.z*l.ez.y.abs(), l.r.x*l.ex.z.abs()+l.r.y*l.ey.z.abs()+l.r.z*l.ez.z.abs()) }
+        for p in [l.a, l.b] { lo = low(lo, p.sub(r)); hi = high(hi, p.add(r)); if l.two { let q = v(-p.x,p.y,p.z); lo = low(lo, q.sub(r)); hi = high(hi, q.add(r)) } } }
+    lo.y = lo.y.max(c.floor_); hi.y = hi.y.min(c.roof_)
+    let pad = cell*2.5+c.ripple*2.0; lo = lo.sub(v(pad,pad,pad)); hi = hi.add(v(pad,pad,pad))
+    let s = hi.sub(lo).mul(1.0/cell)
+    let g = bloodshot.SdfGrid { min: lo, max: hi, nx: s.x.ceil().max(8.0).to_u32(), ny: s.y.ceil().max(8.0).to_u32(), nz: s.z.ceil().max(8.0).to_u32(), lipschitz: 2.4 }
+    let raw = try { bloodshot.sdf_mesh_field(c, g)?.mesh } catch { _ => bloodshot.Mesh3D {} }
+    let m = if (raw.indices.len()/3).to_u32() > tris { raw.decimated(bloodshot.DecimateSpec { target_tris: tris, crease_deg: 180.0, preserve_border: false, border_weight: 4.0 }) } else { raw }
+    bloodshot.sdf_recompute_normals(mut m, c, cell*0.5)
+    m
+}
+/// Fire the clay straight into a model.
+priv fn mold(mut m: bloodshot.Mesh3D, slot: u32, c: Clay, cell: f32, tris: u32) { put(mut m, slot, fired(c, cell, tris), at(0.0,0.0,0.0)) }
+/// Rub a tone into everything added since `from`: 0 darker or redder, 0.5 plain, 1 lighter.
+priv fn dab(mut m: bloodshot.Mesh3D, from: u64, p: bloodshot.V3, r: bloodshot.V3, tone: f32, two: bool = false) {
+    for i in from..m.uvs.len() { let q = m.positions[i]; let x = if two && (q.x < 0.0) != (p.x < 0.0) { -q.x } else { q.x }
+        let d = v((x-p.x)/r.x, (q.y-p.y)/r.y, (q.z-p.z)/r.z).length(); let k = (1.0-d*d).max(0.0); let w = k*k*(3.0-2.0*k)
+        m.uvs[i].v = m.uvs[i].v + (tone-m.uvs[i].v)*w }
+}

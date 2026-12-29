@@ -1,0 +1,86 @@
+/// Light that never changes is worked out once, here. Every vertex learns how much sky it
+/// can see and how much flesh lies behind it. A small BVH and all processor cores keep the
+/// whole catalogue under a few seconds.
+namespace bloodshot.courierkit
+
+@derive(Copy)
+priv struct Leaf3 { lo: bloodshot.V3, hi: bloodshot.V3, first: u32, count: u32 }
+priv struct Nest { nodes: Vec<Leaf3> = [], p0: Vec<bloodshot.V3> = [], e1: Vec<bloodshot.V3> = [], e2: Vec<bloodshot.V3> = [] }
+
+priv fn low(a: bloodshot.V3, b: bloodshot.V3) -> bloodshot.V3 { v(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)) }
+priv fn high(a: bloodshot.V3, b: bloodshot.V3) -> bloodshot.V3 { v(a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)) }
+priv fn part(p: bloodshot.V3, axis: u32) -> f32 { if axis == 0 { p.x } else if axis == 1 { p.y } else { p.z } }
+
+/// Midpoint-split tree. Triangles are copied in leaf order, so a leaf is one straight read.
+priv fn nest(m: bloodshot.Mesh3D) -> Nest {
+    let t = Nest {}
+    let n = m.indices.len() / 3
+    let ids: Vec<u32> = []; let mids: Vec<bloodshot.V3> = []
+    for i in 0..n { ids.push(i.to_u32()); mids.push(m.positions[m.indices[i*3].to_u64()].add(m.positions[m.indices[i*3+1].to_u64()]).add(m.positions[m.indices[i*3+2].to_u64()]).mul(1.0/3.0)) }
+    let todo: Vec<(u64, u64, u64)> = [(0u64, 0u64, n)]
+    t.nodes.push(Leaf3 { lo: v(0.0,0.0,0.0), hi: v(0.0,0.0,0.0), first: 0, count: 0 })
+    while todo.len() > 0 {
+        let (at_, from, to_) = todo.pop() ?? (0u64, 0u64, 0u64)
+        let lo = v(1.0e9,1.0e9,1.0e9); let hi = v(-1.0e9,-1.0e9,-1.0e9); let clo = lo; let chi = hi
+        for i in from..to_ { let k = ids[i].to_u64(); for c in 0..3u64 { let p = m.positions[m.indices[k*3+c].to_u64()]; lo = low(lo,p); hi = high(hi,p) }; clo = low(clo,mids[k]); chi = high(chi,mids[k]) }
+        let ext = chi.sub(clo); let axis: u32 = if ext.x > ext.y && ext.x > ext.z { 0 } else if ext.y > ext.z { 1 } else { 2 }
+        if to_ - from <= 4 || part(ext, axis) < 1.0e-6 { t.nodes[at_] = Leaf3 { lo, hi, first: from.to_u32(), count: (to_ - from).to_u32() }; continue }
+        let cut = part(clo.add(chi).mul(0.5), axis); let i = from; let j = to_
+        while i < j { if part(mids[ids[i].to_u64()], axis) < cut { i = i + 1 } else { j = j - 1; let s = ids[i]; ids[i] = ids[j]; ids[j] = s } }
+        if i == from || i == to_ { i = (from + to_) / 2 }
+        let kid = t.nodes.len()
+        for _ in 0..2u64 { t.nodes.push(Leaf3 { lo, hi, first: 0, count: 0 }) }
+        t.nodes[at_] = Leaf3 { lo, hi, first: kid.to_u32(), count: 0 }
+        todo.push((kid, from, i)); todo.push((kid + 1, i, to_))
+    }
+    for i in 0..n { let k = ids[i].to_u64(); let a = m.positions[m.indices[k*3].to_u64()]; t.p0.push(a); t.e1.push(m.positions[m.indices[k*3+1].to_u64()].sub(a)); t.e2.push(m.positions[m.indices[k*3+2].to_u64()].sub(a)) }
+    t
+}
+priv fn inv(x: f32) -> f32 { if x.abs() < 1.0e-9 { if x < 0.0 { -1.0e9 } else { 1.0e9 } } else { 1.0 / x } }
+/// Distance to the first triangle along a ray, or `reach`.
+priv fn hit(t: Nest, o: bloodshot.V3, d: bloodshot.V3, reach: f32, mut stack: Vec<u32>) -> f32 {
+    let best = reach; let q = v(inv(d.x), inv(d.y), inv(d.z))
+    stack.clear(); stack.push(0u32)
+    while stack.len() > 0 {
+        let n = t.nodes[(stack.pop() ?? 0u32).to_u64()]
+        let ax = (n.lo.x - o.x) * q.x; let bx_ = (n.hi.x - o.x) * q.x; let ay = (n.lo.y - o.y) * q.y; let by = (n.hi.y - o.y) * q.y; let az = (n.lo.z - o.z) * q.z; let bz = (n.hi.z - o.z) * q.z
+        let near = ax.min(bx_).max(ay.min(by)).max(az.min(bz)); let far = ax.max(bx_).min(ay.max(by)).min(az.max(bz))
+        if far < 0.0 || near > far || near > best { continue }
+        if n.count == 0 { let l = t.nodes[n.first.to_u64()]; let r = t.nodes[n.first.to_u64()+1]; if l.lo.add(l.hi).sub(r.lo).sub(r.hi).dot(d) > 0.0 { stack.push(n.first); stack.push(n.first + 1) } else { stack.push(n.first + 1); stack.push(n.first) }; continue }
+        for i in n.first.to_u64()..(n.first + n.count).to_u64() {
+            let e1 = t.e1[i]; let e2 = t.e2[i]; let h = d.cross(e2); let det = e1.dot(h)
+            if det.abs() < 1.0e-12 { continue }
+            let f = 1.0 / det; let s = o.sub(t.p0[i]); let u = f * s.dot(h)
+            if u < 0.0 || u > 1.0 { continue }
+            let x = s.cross(e1); let w = f * d.dot(x)
+            if w < 0.0 || u + w > 1.0 { continue }
+            let z = f * e2.dot(x)
+            if z > 0.0 && z < best { best = z }
+        }
+    }
+    best
+}
+/// Pack the finished vertex: u = slot + 16 x finish + light that gets through, v = openness + tone.
+priv fn bake(src: bloodshot.Mesh3D) -> bloodshot.Mesh3D {
+    let m = src.clone()
+    let (lo, hi) = bloodshot.mesh_bounds(m)
+    let reach = hi.sub(lo).length() * 0.30
+    let t = nest(m); let stack: Vec<u32> = []
+    for i in 0..m.positions.len() {
+        let n = m.normals[i]; let p = m.positions[i]; let o = p.add(n.mul(reach * 0.006 + 0.0008))
+        let up = if n.y.abs() < 0.9 { v(0.0, 1.0, 0.0) } else { v(1.0, 0.0, 0.0) }
+        let a = up.cross(n).unit(); let b = n.cross(a); let open: f32 = 0.0
+        for k in 0..30u64 {
+            let q = (k.to_f32() + 0.5) / 30.0; let r = q.sqrt(); let w = k.to_f32() * 2.39996
+            open = open + hit(t, o, a.mul(r * w.cos()).add(b.mul(r * w.sin())).add(n.mul((1.0 - q).sqrt())), reach, mut stack) / reach
+        }
+        let deep: f32 = 0.0; let back = p.sub(n.mul(0.0008))
+        for k in 0..6u64 {
+            let q = (k.to_f32() + 0.5) / 10.0; let r = q.sqrt(); let w = k.to_f32() * 2.39996
+            deep = deep + hit(t, back, a.mul(r * w.cos()).add(b.mul(r * w.sin())).sub(n.mul((1.0 - q).sqrt())), 0.4, mut stack)
+        }
+        let u = m.uvs[i]
+        m.uvs[i] = bloodshot.UV3D { u: (u.u + 0.01).floor() + 0.05 + 0.9 * (-(deep / 6.0) * 26.0).exp(), v: ((open / 30.0).min(1.0) * 255.0).floor() + 0.05 + 0.9 * u.v.max(0.0).min(1.0) }
+    }
+    m
+}
