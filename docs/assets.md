@@ -1,0 +1,25 @@
+# Models and materials
+
+Every model is a Blood function in `bloodshot/courierkit/`, built from [Bloodshot](https://github.com/anomalyco/bloodshot)'s solids: rounded boxes, lathes, sweeps, smooth unions and cuts.
+
+```sh
+bash tools/setup.sh --models   # once: Bloodshot at the pinned commit, and wgpu
+npm run assets                 # build, export one GLB, pack it
+```
+
+1. `main.blood` lists every model by name with `add(...)`, bakes occlusion into its vertices, and writes it twice: in full and reduced to about a fifth.
+2. Bloodshot exports `assets/generated/courierkit.glb`, a standard file you can open in Blender. It is attached to each release rather than kept in Git.
+3. `tools/pack.mjs` turns it into `kit.bin`: 16-byte vertices, 16-bit indices, sorted for the graphics card, compressed. It checks bounds, normals and counts, and stops if something is missing.
+4. The core refers to models by constants in `core/kit/ids.blood`, which the packer writes.
+
+## Conventions
+
+- One unit is one metre. Y is up. Vehicles and people face -Z.
+- Packages are centred on their middle. Everything else stands on y = 0.
+- Each vertex carries a paint slot and baked occlusion, stored in its texture coordinates. `lib.blood` lists the sixteen slots. The first two take the colours an instance brings along, so one van model makes every van.
+- Surface detail such as brick, wood, cloth and asphalt is computed in `shaders/scene.wgsl`.
+- Collision shapes are written by hand in the core, as a few boxes. They are simpler than the model on purpose.
+
+## Films
+
+`tools/cinema.mjs` stages shots with the real game and renders them frame by frame. `tools/score.mjs` records a song from the synthesiser, and `tools/trailer.mjs` cuts both to the beat with captions. Nothing in the trailer was made outside the game.

@@ -1,0 +1,118 @@
+/// Vectors, quaternions, noise and easing shared by every subsystem.
+namespace dod
+
+@repr(C) @derive(Copy)
+pub struct V3 { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0 }
+@repr(C) @derive(Copy)
+pub struct Q { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0, pub w: f32 = 1.0 }
+/// Rotation as three world-space axes.
+@repr(C) @derive(Copy)
+pub struct M3 { pub a: V3 = V3 { x: 1.0 }, pub b: V3 = V3 { y: 1.0 }, pub c: V3 = V3 { z: 1.0 } }
+
+@inline pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x: x, y: y, z: z } }
+@inline pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@inline pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline pub fn V3.mul(a: V3, s: f32) -> V3 { V3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+@inline pub fn V3.times(a: V3, b: V3) -> V3 { V3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+/// `a + b * s`, the workhorse.
+@inline pub fn V3.mad(a: V3, b: V3, s: f32) -> V3 { V3 { x: a.x + b.x * s, y: a.y + b.y * s, z: a.z + b.z * s } }
+@inline pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline pub fn V3.cross(a: V3, b: V3) -> V3 { V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+@inline pub fn V3.len2(a: V3) -> f32 { a.dot(a) }
+@inline pub fn V3.len(a: V3) -> f32 { a.dot(a).sqrt() }
+@inline pub fn V3.neg(a: V3) -> V3 { V3 { x: 0.0 - a.x, y: 0.0 - a.y, z: 0.0 - a.z } }
+@inline pub fn V3.flat(a: V3) -> V3 { V3 { x: a.x, y: 0.0, z: a.z } }
+@inline pub fn V3.lerp(a: V3, b: V3, t: f32) -> V3 { V3 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t } }
+pub fn V3.unit(a: V3) -> V3 { let l = a.len(); if l > 0.000001 { a.mul(1.0 / l) } else { v3(0.0, 1.0, 0.0) } }
+/// Shorten to at most `m`.
+pub fn V3.cap(a: V3, m: f32) -> V3 { let l = a.len(); if l > m && l > 0.000001 { a.mul(m / l) } else { a } }
+pub fn V3.dist(a: V3, b: V3) -> f32 { a.sub(b).len() }
+/// Ground distance between two points.
+pub fn V3.gap(a: V3, b: V3) -> f32 { let x = a.x - b.x; let z = a.z - b.z; (x * x + z * z).sqrt() }
+/// Heading vector: yaw 0 looks down -Z, positive yaw turns left.
+@inline pub fn dir(yaw: f32) -> V3 { V3 { x: 0.0 - yaw.sin(), y: 0.0, z: 0.0 - yaw.cos() } }
+@inline pub fn right_of(yaw: f32) -> V3 { V3 { x: yaw.cos(), y: 0.0, z: 0.0 - yaw.sin() } }
+@inline pub fn yaw_of(d: V3) -> f32 { (0.0 - d.x).atan2(0.0 - d.z) }
+
+@inline pub fn clamp(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+@inline pub fn sat(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+@inline pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+@inline pub fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+@inline pub fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+@inline pub fn fabs(a: f32) -> f32 { if a < 0.0 { 0.0 - a } else { a } }
+@inline pub fn sgn(a: f32) -> f32 { if a < 0.0 { -1.0 } else { 1.0 } }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
+/// Frame-rate independent approach with `rate` per second.
+pub fn ease(a: f32, b: f32, rate: f32, dt: f32) -> f32 { b + (a - b) * (0.0 - rate * dt).exp() }
+/// Move at most `step` towards `b`.
+pub fn toward(a: f32, b: f32, step: f32) -> f32 { if b > a { fmin(b, a + step) } else { fmax(b, a - step) } }
+pub fn wrap_pi(a: f32) -> f32 { let r = a; while r > 3.14159265 { r = r - 6.2831853 }; while r < -3.14159265 { r = r + 6.2831853 }; r }
+pub fn umin(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+pub fn umax(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
+@inline pub fn Q.mul(a: Q, b: Q) -> Q {
+    Q { x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z }
+}
+@inline pub fn Q.inv(a: Q) -> Q { Q { x: 0.0 - a.x, y: 0.0 - a.y, z: 0.0 - a.z, w: a.w } }
+@inline pub fn Q.rot(q: Q, v: V3) -> V3 { let u = v3(q.x, q.y, q.z); let t = u.cross(v).mul(2.0); v.mad(t, q.w).add(u.cross(t)) }
+pub fn Q.unit(q: Q) -> Q { let l = (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt(); if l > 0.000001 { let s = 1.0 / l; Q { x: q.x * s, y: q.y * s, z: q.z * s, w: q.w * s } } else { Q {} } }
+pub fn q_axis(axis: V3, angle: f32) -> Q { let s = (angle * 0.5).sin(); Q { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: (angle * 0.5).cos() } }
+pub fn q_yaw(a: f32) -> Q { Q { y: (a * 0.5).sin(), w: (a * 0.5).cos() } }
+pub fn q_pitch(a: f32) -> Q { Q { x: (a * 0.5).sin(), w: (a * 0.5).cos() } }
+pub fn q_roll(a: f32) -> Q { Q { z: (a * 0.5).sin(), w: (a * 0.5).cos() } }
+/// Shortest rotation taking unit `a` onto unit `b`.
+pub fn q_between(a: V3, b: V3) -> Q {
+    let d = a.dot(b)
+    if d < -0.9999 { let k = if fabs(a.x) < 0.8 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }; let n = a.cross(k).unit(); return Q { x: n.x, y: n.y, z: n.z, w: 0.0 } }
+    let c = a.cross(b)
+    Q { x: c.x, y: c.y, z: c.z, w: 1.0 + d }.unit()
+}
+pub fn q_mix(a: Q, b: Q, t: f32) -> Q {
+    let s: f32 = if a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0 { -1.0 } else { 1.0 }
+    Q { x: a.x + (b.x * s - a.x) * t, y: a.y + (b.y * s - a.y) * t, z: a.z + (b.z * s - a.z) * t, w: a.w + (b.w * s - a.w) * t }.unit()
+}
+/// Rotation vector (axis times angle) of `q`, the short way round.
+pub fn Q.log(q: Q) -> V3 {
+    let s: f32 = if q.w < 0.0 { -1.0 } else { 1.0 }
+    let u = v3(q.x * s, q.y * s, q.z * s); let l = u.len()
+    if l < 0.00001 { u.mul(2.0) } else { u.mul(2.0 * l.atan2(q.w * s) / l) }
+}
+pub fn Q.spin(q: Q, w: V3, h: f32) -> Q { let d = Q { x: w.x, y: w.y, z: w.z, w: 0.0 }.mul(q); let k = h * 0.5; Q { x: q.x + d.x * k, y: q.y + d.y * k, z: q.z + d.z * k, w: q.w + d.w * k }.unit() }
+@inline pub fn Q.m3(q: Q) -> M3 {
+    let xx = q.x * q.x; let yy = q.y * q.y; let zz = q.z * q.z
+    M3 { a: v3(1.0 - 2.0 * (yy + zz), 2.0 * (q.x * q.y + q.w * q.z), 2.0 * (q.x * q.z - q.w * q.y)), b: v3(2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (xx + zz), 2.0 * (q.y * q.z + q.w * q.x)), c: v3(2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (xx + yy)) }
+}
+@inline pub fn M3.rot(m: M3, v: V3) -> V3 { v3(m.a.x * v.x + m.b.x * v.y + m.c.x * v.z, m.a.y * v.x + m.b.y * v.y + m.c.y * v.z, m.a.z * v.x + m.b.z * v.y + m.c.z * v.z) }
+/// Into the local frame.
+@inline pub fn M3.loc(m: M3, v: V3) -> V3 { v3(m.a.dot(v), m.b.dot(v), m.c.dot(v)) }
+/// Rotation whose -Z axis points along `f` and whose +Y leans to `up`.
+pub fn q_look(f: V3, up: V3) -> Q {
+    let c = f.neg().unit(); let a = up.cross(c); let a1 = if a.len2() < 0.00001 { v3(1.0, 0.0, 0.0) } else { a.unit() }; let b = c.cross(a1)
+    let t = a1.x + b.y + c.z
+    if t > 0.0 { let s = (t + 1.0).sqrt() * 2.0; Q { x: (b.z - c.y) / s, y: (c.x - a1.z) / s, z: (a1.y - b.x) / s, w: s * 0.25 } }
+    else if a1.x > b.y && a1.x > c.z { let s = (1.0 + a1.x - b.y - c.z).sqrt() * 2.0; Q { x: s * 0.25, y: (b.x + a1.y) / s, z: (c.x + a1.z) / s, w: (b.z - c.y) / s } }
+    else if b.y > c.z { let s = (1.0 + b.y - a1.x - c.z).sqrt() * 2.0; Q { x: (b.x + a1.y) / s, y: s * 0.25, z: (c.y + b.z) / s, w: (c.x - a1.z) / s } }
+    else { let s = (1.0 + c.z - a1.x - b.y).sqrt() * 2.0; Q { x: (c.x + a1.z) / s, y: (c.y + b.z) / s, z: s * 0.25, w: (a1.y - b.x) / s } }
+}
+
+@overflow(wrap) @inline
+pub fn hash(n: u32) -> u32 { let x = n * 747796405 + 2891336453; let y = ((x >> ((x >> 28) + 4)) ^ x) * 277803737; (y >> 22) ^ y }
+@overflow(wrap)
+pub fn hash2(a: u32, b: u32) -> u32 { hash(hash(a) + b * 2654435761) }
+/// A number in 0..1 for a pair of keys. Same keys, same number, always.
+pub fn rnd(a: u32, b: u32) -> f32 { (hash2(a, b) >> 8).to_f32() / 16777216.0 }
+pub fn pick(a: u32, b: u32, n: u32) -> u32 { hash2(a, b) % n }
+/// Sequential generator for gameplay rolls.
+@overflow(wrap)
+pub fn roll(mut seed: u32) -> f32 { seed = seed * 1664525 + 1013904223; (hash(seed) >> 8).to_f32() / 16777216.0 }
+pub fn dice(mut seed: u32, n: u32) -> u32 { let r = (roll(mut seed) * n.to_f32()).to_u32(); if r >= n { n - 1 } else { r } }
+pub fn noise1(t: f32, seed: u32) -> f32 { let i = t.floor(); let f = t - i; let k = (i + 4096.0).to_u32(); let u = f * f * (3.0 - 2.0 * f); mix(rnd(k, seed), rnd(k + 1, seed), u) * 2.0 - 1.0 }
+pub fn noise2(x: f32, z: f32, seed: u32) -> f32 {
+    let ix = x.floor(); let iz = z.floor(); let fx = x - ix; let fz = z - iz
+    let a = (ix + 4096.0).to_u32(); let b = (iz + 4096.0).to_u32() * 9973 + seed
+    let u = fx * fx * (3.0 - 2.0 * fx); let v = fz * fz * (3.0 - 2.0 * fz)
+    mix(mix(rnd(a, b), rnd(a + 1, b), u), mix(rnd(a, b + 9973), rnd(a + 1, b + 9973), u), v) * 2.0 - 1.0
+}
+/// Pack a linear-ish sRGB colour into the instance format.
+pub fn rgb(r: u32, g: u32, b: u32) -> u32 { r | (g << 8) | (b << 16) | 4278190080 }
+pub fn hex(c: u32) -> u32 { rgb((c >> 16) & 255, (c >> 8) & 255, c & 255) }

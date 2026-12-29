@@ -1,0 +1,25 @@
+# name | flags wanted in the package (any of) | heavy limit kg | min level | dest kinds | brief
+Doorstep Classic | * | 12 | 1 | door shop | A parcel, a door, a dream.
+Breakfast Run | HL | 12 | 1 | door shop stall | Someone is hungry and unreasonable.
+Desk Drop | * | 10 | 1 | shop door | Office delivery. Look employed.
+Fragile Business | UF | 24 | 2 | door shop roof | Breathe out. Slowly.
+Up on the Roof | * | 16 | 2 | roof | The customer is on the roof. Obviously.
+Garden Party | * | 30 | 2 | yard door | They would like it on the lawn. Gently.
+The Removal | O | 95 | 3 | door yard shop | It has to go. You have to go with it.
+Harbor Hand-off | * | 60 | 3 | dock | Dockside. Mind the gulls.
+Round and Bouncy | RB | 32 | 3 | door yard dock | It rolls. Downhill. Always downhill.
+Livestock, Technically | AE | 45 | 4 | door yard stall | It has legs. Several.
+Penthouse Protocol | * | 28 | 4 | tower | Top floor. The lift is an experience.
+Below Street Level | * | 24 | 3 | stall | Down in the Underline. Follow the neon.
+Mountain Post | * | 24 | 5 | cabin yard | One cabin. One hill. One you.
+Cooling Off | C | 36 | 5 | door tower dock | Ice does not wait.
+The Balloon Problem | V | 6 | 4 | door roof tower | It lifts. You steer.
+Piano Movers | O | 95 | 7 | door roof tower | Pivot.
+Balancing Act | S | 60 | 5 | door shop dock | Your arms versus their order.
+Sound Check | N | 80 | 6 | yard shop | It makes a noise. They want the noise.
+Collector's Item | D | 60 | 8 | door tower | Pays double if perfect. Weeps if not.
+Lab Results | G | 60 | 8 | door stall shop | Mass is a variable now.
+Farm Fresh | * | 40 | 4 | door yard | Past the last streetlight. Wave at the goat.
+Crane Operator's Lunch | HL | 14 | 6 | tower | He is not coming down.
+Festival Freight | O | 95 | 10 | yard dock | Big stage. Bigger cargo.
+Impossible, Probably | * | 95 | 12 | tower cabin | Our lawyers call this "aspirational".

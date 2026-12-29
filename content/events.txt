@@ -1,0 +1,54 @@
+# name | kind | district (- anywhere) | seconds | headline
+# kinds: wind rain fog storm heat balloons cones ducks parade jam blackout icy sale bounce lowgrav goats concert marathon market dogs meteor sprinklers
+Runaway Balloon Festival | balloons | Entertainment District | 110 | Festival balloons have escaped. Look up.
+Gust Front | wind | - | 80 | Wind picking up. Hold on to anything flat.
+Rooftop Wind Tunnel | wind | Downtown | 90 | Gusts between towers. Sails advised against.
+Sea Breeze, Aggressive | wind | Harbor | 80 | Harbour wind rising. Hats are leaving.
+Mountain Bluster | wind | Mountain Heights | 90 | The mountain is exhaling.
+Sudden Shower | rain | - | 120 | Showers rolling in. Roads will be slick.
+April, Apparently | rain | - | 100 | Brief rain. Long puddles.
+Proper Downpour | storm | - | 130 | Storm approaching. Grip is optional.
+Thunder Over the Harbor | storm | Harbor | 120 | Thunderheads over the docks.
+Pea Soup | fog | - | 110 | Fog warning. Follow the glow.
+Harbour Mist | fog | Harbor | 100 | Mist on the quays. Mind the edge.
+Smoke Machine Incident | fog | Entertainment District | 80 | Someone sat on the smoke machine.
+Heatwave | heat | - | 130 | Heatwave. Ice has opinions about this.
+Tarmac Is Lava-ish | heat | Industrial Zone | 110 | Industrial Zone is toasting parcels.
+Marathon Day | marathon | Downtown | 130 | Runners on the pavements. Join in?
+Fun Run (Debatable) | marathon | University | 110 | Fun run at the University. Weave politely.
+Duck Crossing | ducks | Harbor | 100 | Ducks have the right of way.
+Pigeon Conference | ducks | Downtown | 90 | Pigeons. So many pigeons.
+Goose Checkpoint | ducks | University | 90 | A goose is checking passes.
+Traffic Jam | jam | Downtown | 120 | Downtown at a standstill. Use the roofs.
+Wrong Exit Convention | jam | Suburbia | 100 | Every car in Suburbia is lost.
+Rush Hour, Again | jam | - | 110 | Rush hour. Bonnets are walkable.
+Cone Migration | cones | - | 100 | Cones have spread overnight. Nobody knows why.
+Roadworks Festival | cones | Industrial Zone | 120 | Roadworks have begun celebrating.
+Unplanned Diversion | cones | Suburbia | 100 | Diversion in place. Diversion of what, unclear.
+Street Market | market | The Underline | 130 | Market day in the Underline.
+Farmers' Market | market | The Outskirts | 120 | Turnips as far as the eye can see.
+Night Market | market | Entertainment District | 130 | Lanterns up. Dumplings down.
+Blackout | blackout | - | 90 | Power cut. Headlights on.
+Neon Failure | blackout | Entertainment District | 80 | The strip has gone dark.
+Free Concert | concert | Entertainment District | 130 | Bass is moving light parcels.
+Busker Battle | concert | Downtown | 110 | Two buskers. One corner. Total war.
+Battle of the Bands | concert | University | 110 | Decibels at the University.
+Off-Leash Hour | dogs | Suburbia | 110 | Dogs. Everywhere. They smell pizza.
+Dog Show Overflow | dogs | Luxury District | 100 | Best in show has left the show.
+Goat Parade | goats | Mountain Heights | 110 | The goats are commuting.
+Goats, Downtown | goats | Downtown | 90 | How did they get up there.
+Sprinkler Uprising | sprinklers | Suburbia | 90 | Sprinklers on. Lawns are ice rinks.
+Fountain Overflow | sprinklers | Luxury District | 90 | Champagne fountain overflow. It's fine, it's water.
+Black Ice | icy | Mountain Heights | 100 | Ice on the mountain roads.
+Zamboni Incident | icy | Downtown | 90 | An ice machine took a wrong turn.
+Bouncy Castle Delivery | bounce | Suburbia | 100 | Bouncy surfaces are extra bouncy.
+Rubber Factory Open Day | bounce | Industrial Zone | 100 | Everything is springy. Do not ask.
+Low Gravity Tuesday | lowgrav | - | 80 | The University is "testing something".
+Magnet Experiment | lowgrav | University | 80 | Gravity temporarily renegotiated.
+Meteor Shower | meteor | - | 100 | Tiny meteors. Mostly decorative.
+Fireworks Practice | meteor | Harbor | 100 | Fireworks crew needs the practice.
+Flash Sale | sale | - | 120 | Flash sale: contracts pay more.
+Rent Day | sale | Suburbia | 110 | Rent is due. Everyone is ordering.
+Rival Strike | sale | - | 120 | Rival couriers are on strike. Mop up.
+Street Parade | parade | Downtown | 130 | Parade route is live. Confetti incoming.
+Graduation Day | parade | University | 110 | Hats in the air. Watch for hats.

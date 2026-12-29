@@ -1,0 +1,138 @@
+/// Contracts: who wants what, where, how badly, and what they will say about it afterwards.
+namespace dod
+
+pub const MODE_CAREER: u32 = 0
+pub const MODE_ENDLESS: u32 = 1
+pub const MODE_FRAGILE: u32 = 2
+pub const MODE_PARKOUR: u32 = 3
+pub const MODE_TRIAL: u32 = 4
+pub const MODE_CHAOS: u32 = 5
+pub const MODE_SANDBOX: u32 = 6
+pub const MODE_DAILY: u32 = 7
+pub const MODE_CUSTOM: u32 = 8
+
+pub fn level_for(xp: f64) -> u32 { let v = fmax(0.0, xp.to_f32() / 60.0).sqrt(); 1 + umin(98, (v + 0.0001).to_u32()) }
+pub fn xp_for(level: u32) -> f32 { let l = (umax(level, 1) - 1).to_f32(); 60.0 * l * l }
+
+priv fn fits(pack: u32, scene: u64) -> bool {
+    let p = pack.to_u64(); let want = SCENE_FLAGS[scene]; if PACK_KG[p] > SCENE_KG[scene] { return false }
+    if want == 0 { return true }
+    let mk = PACK_MESH[p].to_u64() * 3; let big = fmax(MESH_HALF[mk], fmax(MESH_HALF[mk + 1], MESH_HALF[mk + 2])) * PACK_SCALE[p] > 0.62
+    (want & 1048576 != 0 && big) || (want & 2097152 != 0 && PACK_FRAG[p] >= 0.6) || PACK_FLAGS[p] & want & 32767 != 0
+}
+/// Find a stop of a wanted kind near a wanted distance.
+priv fn find_stop(w: World, mut seed: u32, mask: u32, from: V3, want: f32, not: u32) -> u32 {
+    let b: u32 = 0; let bs: f32 = 1000000.0
+    for k in 0..90u64 { let i = dice(mut seed, w.city.nstop.to_u32()); let s = w.city.stops[i.to_u64()]; if (1 << s.kind) & mask == 0 || i == not || (w.prog.level < 3 && s.p.y > 3.0 && w.jobs.mode == MODE_CAREER && k < 60) { continue }; let d = s.p.gap(from); let e = fabs(d - want) + (if d < 40.0 { 400.0f32 } else { 0.0f32 }); if e < bs { bs = e; b = i } }
+    b
+}
+pub fn price(w: World, mut j: Job) {
+    let a = w.city.stops[j.from.to_u64()].p; let d: f32 = 0.0; let p = a; for k in 0..j.drops.to_u64() { let q = w.city.stops[j.to[k].to_u64()].p; d = d + q.gap(p) + fabs(q.y - p.y) * 2.0; p = q }
+    let arch = CLIENT_ARCH[j.client.to_u64()].to_u64(); let pk = j.pack.to_u64(); j.dist = d
+    j.pay = (6.0 + PACK_PAY[pk] * 0.95 * (0.6 + 0.4 * j.count.to_f32()) + d * 0.085) * TWIST_PAY[j.twist.to_u64()] * (1.0 + 0.045 * w.prog.level.to_f32()) * boost(w, U_PAY) * (1.0 + w.prog.gems.to_f32() * 0.1) * (1.0 + 0.4 * w.sky.force[E_SALE.to_u64()]) * (1.0 + fmin(0.25, w.prog.clients[j.client.to_u64()].count.to_f32() * 0.02 * boost(w, U_LOYAL)))
+    j.limit = (38.0 + d / 3.9 + PACK_KG[pk] * 0.5 + 14.0 * j.count.to_f32()) * (0.6 + 0.4 * ARCH_TIME[arch]) * (if j.twist == T_HURRY { 0.66f32 } else { 1.0f32 }) * (1.0 + 0.5 * w.assist)
+}
+/// Roll a fresh contract. `level` gates scenarios, twists and distance.
+pub fn make_job(w: World, mut seed: u32, level: u32, mode: u32, near: V3) -> Job {
+    let own = seed; let j = Job { live: 1, seed: own, mode: mode, level: level }
+    let sc: u32 = 0; for _k in 0..24u64 { sc = dice(mut seed, SCENES); if SCENE_LEVEL[sc.to_u64()] <= level + 1 && (level > 2 || SCENE_STOPS[sc.to_u64()] & 109 != 0) && (mode != MODE_PARKOUR || SCENE_STOPS[sc.to_u64()] & 130 != 0) && (mode != MODE_FRAGILE || SCENE_FLAGS[sc.to_u64()] & 2097152 != 0) && (mode != MODE_CHAOS || SCENE_LEVEL[sc.to_u64()] >= 3 || level < 3) { break }; sc = 0 }
+    if mode == MODE_FRAGILE { sc = 3 }; if mode == MODE_PARKOUR && SCENE_STOPS[sc.to_u64()] & 130 == 0 { sc = 4 }
+    j.scene = sc
+    let pk: u32 = 0; let kgcap = 10.0 + level.to_f32() * 6.0; for k in 0..60u64 { pk = dice(mut seed, PACKS); if fits(pk, sc.to_u64()) && (PACK_KG[pk.to_u64()] < kgcap || k > 40) && PACK_PAY[pk.to_u64()] < 34.0 + level.to_f32() * 22.0 { break }; if k == 59 { pk = 0 } }
+    if mode == MODE_CHAOS { for _k in 0..60u64 { let q = dice(mut seed, PACKS); if PACK_FLAGS[q.to_u64()] & (F_ALIVE | F_BOUNCY | F_FLOATS | F_SHIFTY | F_ESCAPES | F_ROUND) != 0 && PACK_KG[q.to_u64()] < 60.0 { pk = q; break } } }
+    j.pack = pk
+    if level > 1 && roll(mut seed) < 0.3 + level.to_f32() * 0.035 {
+        for _k in 0..12u64 { let t = dice(mut seed, TWISTS); let f = PACK_FLAGS[pk.to_u64()]; let ok = !(t == T_HOT && f & F_HOT == 0) && !(t == T_COLD && f & F_COLD == 0) && !(t == T_ROOF && SCENE_STOPS[sc.to_u64()] == 32) && !(t == T_STACK && (PACK_KG[pk.to_u64()] > 9.0 || f & (F_ROUND | F_FLOATS) != 0)) && !(t == T_FAR && level < 4) && !((t == T_MOON || t == T_STORM) && level < 3) && !(t == T_FOOT && PACK_KG[pk.to_u64()] > 30.0); if ok { j.twist = t; break } }
+    }
+    if mode == MODE_FRAGILE { j.twist = T_GLASS }; if mode == MODE_PARKOUR { j.twist = T_FOOT }
+    let f = PACK_FLAGS[pk.to_u64()]; j.count = if f & F_STACK != 0 || j.twist == T_STACK { 2 + dice(mut seed, umin(3, 1 + level / 6)) } else { 1 }; if j.twist == T_MULTI { j.drops = 2 + dice(mut seed, umin(3, 1 + level / 8)); j.count = j.drops }
+    j.client = dice(mut seed, CLIENTS); if roll(mut seed) < 0.3 + up(w, U_LOYAL) * 0.004 { for k in 0..12u64 { let c = dice(mut seed, CLIENTS); if w.prog.clients[c.to_u64()].count > 0 && k < 12 { j.client = c; break } } }
+    let reach = if j.twist == T_FAR { 620.0 } else { 70.0 + fmin(level.to_f32() * 22.0, 420.0) * (0.35 + roll(mut seed)) }
+    let far = if level < 3 { 55.0 } else { 90.0 + roll(mut seed) * 120.0 }; j.from = find_stop(w, mut seed, 72 | (if level > 3 { 1u32 | 32 } else { 0u32 }), near, far, 9999)
+    let mask = if j.twist == T_ROOF || mode == MODE_PARKOUR { 130 } else { SCENE_STOPS[sc.to_u64()] }; let p = w.city.stops[j.from.to_u64()].p
+    for k in 0..j.drops.to_u64() { let t = find_stop(w, mut seed, mask, p, reach * (if k == 0 { 1.0f32 } else { 0.6f32 }), j.from); j.to[k] = t; p = w.city.stops[t.to_u64()].p }
+    price(w, mut j)
+    j.heat = 70.0 + roll(mut seed) * 120.0
+    j
+}
+pub fn refresh_offers(mut w: World, all: bool) {
+    for i in 0..OFFERS { if all || w.jobs.offers[i].live == 0 { w.jobs.seed = hash(w.jobs.seed + 7 + i.to_u32()); let s = w.jobs.seed; let near = w.hero.p; let l = w.prog.level; let cap = 170.0 + l.to_f32() * 70.0; let j = make_job(w, mut s, l, MODE_CAREER, near); for t in 0..8u64 { if j.dist < cap || (l > 6 && t > 1) { break }; j = make_job(w, mut s, l, MODE_CAREER, near) }; w.jobs.offers[i] = j } }
+}
+/// Take a contract. The parcels appear at the pickup.
+pub fn accept(mut w: World, j0: Job) -> bool {
+    let slot: u64 = ACTIVE; for i in 0..ACTIVE { if w.jobs.act[i].live == 0 { slot = i; break } }
+    if slot == ACTIVE { note(mut w, N_TEXT, 13); return false }
+    let j = j0; j.live = 1; j.clock = 0.0; j.picked = 0; j.done = 0; j.sum = 0.0; j.style = 0.0; j.bumps = 0; j.tumbles = 0; j.smash = 0; j.used = 0
+    let s = w.city.stops[j.from.to_u64()]; let f = dir(s.yaw); let r = right_of(s.yaw)
+    for k in 0..j.count.to_u64() { let mk = PACK_MESH[j.pack.to_u64()].to_u64() * 3; let sc = PACK_SCALE[j.pack.to_u64()]; let wide = MESH_HALF[mk] * sc; let tall = MESH_HALF[mk + 1] * sc * 2.0; let flat = tall < wide * 1.2 && j.count > 1 && PACK_FLAGS[j.pack.to_u64()] & (F_ROUND | F_FLOATS) == 0; let u = if flat { 0.0 } else { (k.to_f32() - (j.count.to_f32() - 1.0) * 0.5) * (wide * 2.0 + 0.25) }; let y = if flat { k.to_f32() * (tall + 0.01) } else { 0.0 }
+        let at = s.p.mad(f, 0.2 + MESH_HALF[mk + 2] * sc).mad(r, u + (if s.kind == S_DOOR { 1.3f32 } else { 0.0f32 })); let g = ray(w.phys, at.add(v3(0.0, 1.6, 0.0)), v3(0.0, -1.0, 0.0), 4.0, 0, 0); let yy = if g.kind != HIT_NONE { at.y + 1.6 - g.t } else { at.y }; let drop: u32 = if j.drops > 1 { k.to_u32() } else { 0 }; let i = spawn_parcel(mut w, j.pack, v3(at.x, yy + y, at.z), s.yaw, slot.to_u32(), drop); if i < PARCELS { w.phys.bodies[body_of(i)].asleep = 1 } }
+    w.jobs.act[slot] = j; w.jobs.focus = slot.to_u32(); sfx(mut w, X_BELL, w.hero.p, 0.6, 1.2); note(mut w, N_TEXT, 14)
+    if j.twist == T_STORM { w.sky.want = 3; w.sky.want_t = 200.0 } else if j.twist == T_NIGHT { if w.sky.hour > 5.5 && w.sky.hour < 20.5 { w.sky.hour = 20.5 } } else if j.twist == T_MOON { w.sky.force[E_LOWGRAV.to_u64()] = 1.0 }
+    true
+}
+pub fn picked(mut w: World, j: u64, i: u64) {
+    if w.jobs.act[j].picked == 0 { w.jobs.act[j].picked = 1; note(mut w, N_PICKED, w.jobs.act[j].pack, w.jobs.act[j].limit); let p = w.hero.p; sfx(mut w, X_COIN, p, 0.4, 1.4) }
+    w.jobs.focus = j.to_u32(); let _ = i
+}
+pub fn abandon(mut w: World, j: u64) { for i in 0..PARCELS { if w.parcels[i].state != P_FREE && w.parcels[i].job == j.to_u32() { free_parcel(mut w, i) } }; w.jobs.act[j].live = 0; weigh(mut w); w.prog.rep[R_RELIABLE] = fmax(0.0, w.prog.rep[R_RELIABLE] - 0.5) }
+pub fn drop_radius(p: Parcel) -> f32 { 2.3 + fmax(p.half.x, p.half.z) * 0.7 }
+priv fn in_zone(w: World, i: u64) -> bool { let p = w.parcels[i]; if p.job >= 3 { return false }; let j = w.jobs.act[p.job.to_u64()]; if j.live == 0 { return false }; let s = w.city.stops[j.to[p.drop.to_u64()].to_u64()].p; let b = w.phys.bodies[body_of(i)].p; b.gap(s) < drop_radius(p) && b.y - s.y > -1.0 && b.y - s.y < 2.3 + p.half.y * 2.0 }
+pub fn can_hand(w: World) -> bool { if w.nhold == 0 { return false }; in_zone(w, w.hold[(w.nhold - 1).to_u64()].to_u64()) }
+priv fn pick_line(w: World, mut seed: u32, kind: u32) -> u32 { let _ = w; for _k in 0..80u64 { let l = dice(mut seed, LINES_N); if LINE_WHEN[l.to_u64()] == kind { return l } }; 0 }
+priv fn finish(mut w: World, ji: u64) {
+    let j = w.jobs.act[ji]; let n = fmax(1.0, j.count.to_f32()); let cond: f32 = 0.0; let temp: f32 = 1.0; let fill: f32 = 1.0; let f = PACK_FLAGS[j.pack.to_u64()]; let wet: f32 = 0.0
+    for i in 0..PARCELS { let p = w.parcels[i]; if p.state == P_GONE && p.job == ji.to_u32() { cond = cond + p.cond / n; if f & (F_HOT | F_COLD) != 0 { temp = fmin(temp, p.temp) }; if f & F_LIQUID != 0 { fill = fmin(fill, p.fill) }; wet = fmax(wet, p.wet) } }
+    let arch = CLIENT_ARCH[j.client.to_u64()].to_u64(); let fuss = 0.75 + ARCH_FUSS[arch] * 0.35; let late = j.clock > j.limit; let spare = 1.0 - j.clock / fmax(1.0, j.limit)
+    let loss = (1.0 - cond) * fuss; let qt = if f & (F_HOT | F_COLD) != 0 { 0.55 + 0.45 * sat(temp * 1.3) } else { 1.0 }; let qf = if f & F_LIQUID != 0 { 0.5 + 0.5 * fill } else { 1.0 }; let q = clamp(1.0 - loss, 0.12, 1.0) * qt * qf; let tq = if late { fmax(0.45, 1.0 - (j.clock / j.limit - 1.0) * 0.45) } else { 1.0 + 0.25 * spare }
+    let flawless = cond > 0.985 && temp > 0.35 && fill > 0.9 && !late
+    let pay = j.pay * q * tq * (if j.twist == T_PERFECT { if flawless { 1.3f32 } else { 0.4f32 } } else { 1.0f32 }) * (if flawless && f & F_DOUBLES != 0 { 2.0f32 } else { 1.0f32 }); let style = fmin(j.style * 0.05 * (if j.twist == T_STYLE || ARCH_WANTS[arch] == "spectacle" { 2.2f32 } else { 1.0f32 }), j.pay * 1.2)
+    let score = q * 3.6 + (if late { 0.0f32 } else { 0.7f32 + spare * 0.5 }) + fmin(j.style * 0.0012, 0.5) + (if flawless { 0.4f32 } else { 0.0f32 }) + 0.15; let stars = clamp((score + 0.35).floor(), 1.0, 5.0).to_u32(); let tip = if stars >= 4 { j.pay * 0.16 * ARCH_TIP[arch] * boost(w, U_TIPS) * (stars.to_f32() - 3.0) } else { 0.0 }
+    let s = w.city.stops[j.to[(j.drops - 1).to_u64()].to_u64()]; let c = w.prog.clients[j.client.to_u64()]; let seed = w.tick * 77 % 1000003 + j.client
+    // What stuck in the customer's mind, most memorable first.
+    let kind = if cond < 0.25 { W_WRECKED } else if f & F_LIQUID != 0 && fill < 0.55 { W_SPILL } else if f & F_COLD != 0 && temp < 0.35 { W_MELT } else if f & F_HOT != 0 && temp < 0.3 { W_COLD } else if late && rnd(seed, 1) < 0.8 { W_LATE } else if wet > 0.6 { W_WET } else if j.tumbles > 0 && rnd(seed, 2) < 0.45 { W_TUMBLE } else if w.hero.state == H_GLIDE || (j.used & 4 != 0 && rnd(seed, 3) < 0.4) { W_GLIDE } else if (s.kind == S_ROOF || s.kind == S_TOWER) && rnd(seed, 4) < 0.6 { W_ROOF } else if f & F_ALIVE != 0 && rnd(seed, 5) < 0.6 { W_ALIVE } else if j.count > 2 && rnd(seed, 6) < 0.6 { W_STACK } else if cond < 0.75 { W_DENTED } else if flawless && rnd(seed, 7) < 0.6 { W_PERFECT } else if spare > 0.5 && rnd(seed, 8) < 0.7 { W_FAST } else if c.count > 2 && rnd(seed, 9) < 0.4 { W_REPEAT } else if w.sky.rain > 0.4 { W_RAIN } else if w.ride.on != 0 && rnd(seed, 10) < 0.5 { W_VEHICLE } else { W_OK }
+    let quote = rnd(seed, 11) < 0.35 && kind != W_LATE && kind != W_WRECKED; let line = if quote { 1000 + arch.to_u32() * 3 + (if stars >= 4 { 0u32 } else if stars == 3 { 1u32 } else { 2u32 }) } else { let sd = seed; pick_line(w, mut sd, kind) }
+    let total = pay + tip + style; w.prog.cash = w.prog.cash + total.to_f64(); let oldl = w.prog.level; w.prog.xp = w.prog.xp + (12.0 + j.dist * 0.05 + total * 0.16 + stars.to_f32() * 4.0).to_f64(); w.prog.level = level_for(w.prog.xp); if w.prog.level > oldl { note(mut w, N_LEVEL, w.prog.level); let p = w.hero.p; sfx(mut w, X_CHEER, p, 0.9, 1.0) }
+    let k = (w.jobs.nresult % 24).to_u64(); w.jobs.results[k] = Outcome { client: j.client, pack: j.pack, scene: j.scene, twist: j.twist, pay: pay, tip: tip, style: style, cond: cond, temp: temp, fill: fill, time: j.clock, limit: j.limit, stars: stars, line: line, kind: kind, level: oldl, at: w.time, flags: (if flawless { 1u32 } else { 0u32 }) | (if late { 2u32 } else { 0u32 }) }; w.jobs.nresult = w.jobs.nresult + 1
+    w.prog.clients[j.client.to_u64()] = Client { count: c.count + 1, mood: c.mood * 0.7 + stars.to_f32() * 0.3, last: stars }
+    // Records and reputation.
+    bump(mut w, S_DELIVERIES, 1.0); bump(mut w, S_EARNED, total); if flawless { bump(mut w, S_PERFECT, 1.0) }; if late { bump(mut w, S_LATE, 1.0) } else if spare > 0.45 { bump(mut w, S_FAST, 1.0) }; if PACK_FRAG[j.pack.to_u64()] > 0.65 && cond > 0.8 { bump(mut w, S_FRAGILE, 1.0) }; let mk = PACK_MESH[j.pack.to_u64()].to_u64() * 3; let size = fmax(MESH_HALF[mk], fmax(MESH_HALF[mk + 1], MESH_HALF[mk + 2])) * PACK_SCALE[j.pack.to_u64()]; if size > 0.62 { bump(mut w, S_OVERSIZED, 1.0); w.prog.rep[R_BIG] = w.prog.rep[R_BIG] + 1.6 }
+    if f & F_LIQUID != 0 && fill > 0.8 { bump(mut w, S_LIQUIDS, 1.0) }; if f & F_ALIVE != 0 { bump(mut w, S_ALIVE, 1.0); w.prog.rep[R_CHAOS] = w.prog.rep[R_CHAOS] + 1.5 }; if j.count > 1 { bump(mut w, S_STACKS, 1.0) }; if f & F_HOT != 0 && temp > 0.5 { bump(mut w, S_HOT, 1.0) }; if s.kind == S_ROOF || s.kind == S_TOWER { bump(mut w, S_ROOFS, 1.0); w.prog.rep[R_PARKOUR] = w.prog.rep[R_PARKOUR] + 1.2 }; if s.kind == S_CABIN { bump(mut w, S_SUMMITS, 1.0) }; if w.sky.rain > 0.5 { bump(mut w, S_STORMS, 1.0) }; if w.sky.hour > 20.0 || w.sky.hour < 5.5 { bump(mut w, S_NIGHTS, 1.0) }
+    if stars == 5 { bump(mut w, S_FIVESTARS, 1.0) } else if stars == 1 { bump(mut w, S_ONESTARS, 1.0) }; if c.count == 0 { bump(mut w, S_CUSTOMERS, 1.0) }
+    if j.used & 1 == 0 { bump(mut w, S_ONFOOT, 1.0) } else { let rk = w.ride.kind; bump(mut w, if rk <= K_BIKE { S_BIKES } else if rk == K_CART { S_CARTS } else if rk == K_BOAT || rk == K_AMPHIB { S_BOATS } else if flies(rk) { S_FLIGHTS } else { S_MOTORS }, 1.0) }
+    w.prog.rep[R_FAST] = w.prog.rep[R_FAST] + (if late { -0.6f32 } else { spare * 3.0 }); w.prog.rep[R_GENTLE] = w.prog.rep[R_GENTLE] + (if flawless { 1.4f32 } else { (cond - 0.7) * 1.5 }); w.prog.rep[R_RELIABLE] = w.prog.rep[R_RELIABLE] + (stars.to_f32() - 2.4) * 0.6; if cond < 0.5 { w.prog.rep[R_CHAOS] = w.prog.rep[R_CHAOS] + 1.0 }; if s.zone == D_LUX || CLIENT_ARCH[j.client.to_u64()] == 2 { w.prog.rep[R_LUX] = w.prog.rep[R_LUX] + (stars.to_f32() - 2.5) }; for r in 0..REPS { w.prog.rep[r] = clamp(w.prog.rep[r], 0.0, 100.0) }
+    for i in 0..PARCELS { if w.parcels[i].state == P_GONE && w.parcels[i].job == ji.to_u32() { free_parcel(mut w, i) } }
+    w.jobs.act[ji].live = 0; note(mut w, N_RESULT, k.to_u32(), total, stars.to_f32()); let p = w.hero.p; sfx(mut w, if stars >= 4 { X_CHEER } else if stars >= 2 { X_COIN } else { X_FAIL }, p, 0.9, 1.0); if flawless { burst(mut w, p.add(v3(0.0, 1.6, 0.0)), 70, 6.0, 2.0, 0.09, 0, 2); w.hero.wave = 1.6; note(mut w, N_CLIP, 4, total) } else if cond < 0.2 { note(mut w, N_CLIP, 5, cond) }
+    if w.prog.tutorial < 4 { w.prog.tutorial = 4 }
+    mode_done(mut w, total, stars, flawless, cond)
+}
+/// Hand over or let the drop-off notice a parcel that has come to rest.
+pub fn step_jobs(mut w: World, dt: f32) {
+    for ji in 0..ACTIVE { if w.jobs.act[ji].live == 0 { continue }; if w.jobs.act[ji].picked != 0 { w.jobs.act[ji].clock = w.jobs.act[ji].clock + dt; if w.ride.on != 0 { w.jobs.act[ji].used = w.jobs.act[ji].used | 1; if w.jobs.act[ji].twist == T_FOOT && w.tick % 60 == 0 { w.jobs.act[ji].clock = w.jobs.act[ji].clock + 2.0; note(mut w, N_TEXT, 15) } }; if w.hero.state == H_GLIDE { w.jobs.act[ji].used = w.jobs.act[ji].used | 4 } } }
+    if w.input.press & B_USE != 0 && can_hand(w) && w.hero.state != H_TUMBLE { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); w.nhold = w.nhold - 1; arrive(mut w, i); w.hero.reach_t = 1.0; w.input.press = w.input.press & (4294967295 - B_USE) }
+    for i in 0..PARCELS { let p = w.parcels[i]; if p.state != P_LOOSE { continue }; if in_zone(w, i) && w.phys.bodies[body_of(i)].v.len() < 1.4 { w.parcels[i].rest = p.rest + dt; if w.parcels[i].rest > 0.45 { arrive(mut w, i) } } else { w.parcels[i].rest = 0.0 } }
+    if w.jobs.mode == MODE_CAREER || w.jobs.mode == MODE_SANDBOX { for i in 0..OFFERS { if w.jobs.offers[i].live != 0 { w.jobs.offers[i].heat = w.jobs.offers[i].heat - dt; if w.jobs.offers[i].heat <= 0.0 { w.jobs.offers[i].live = 0; let z = w.city.stops[w.jobs.offers[i].from.to_u64()].zone.to_u64(); w.biz.share[z * 6 + 1 + (w.tick % 5).to_u64()] = w.biz.share[z * 6 + 1 + (w.tick % 5).to_u64()] + 0.4 } } }; w.jobs.refresh = w.jobs.refresh - dt; if w.jobs.refresh <= 0.0 { w.jobs.refresh = 4.0; refresh_offers(mut w, false) } }
+    if w.jobs.mode != MODE_CAREER && w.jobs.mode != MODE_SANDBOX { mode_step(mut w, dt) }
+}
+priv fn arrive(mut w: World, i: u64) {
+    let p = w.parcels[i]; let j = p.job.to_u64(); w.phys.grips[i].on = 0; w.parcels[i].state = P_GONE; let at = w.phys.bodies[body_of(i)].p; w.phys.bodies[body_of(i)].live = 0; burst(mut w, at, 14, 3.0, 0.9, 0.12, hex(16766720), 2); sfx(mut w, X_COIN, at, 0.9, 1.0); w.jobs.act[j].done = w.jobs.act[j].done + 1; bump(mut w, S_DISTANCE, 0.0)
+    if w.jobs.act[j].done >= w.jobs.act[j].count { finish(mut w, j) } else { note(mut w, N_TEXT, 16) }
+}
+/// Challenge modes keep dealing contracts until their rule says stop.
+pub fn start_mode(mut w: World, mode: u32, seed: u32) {
+    for j in 0..ACTIVE { if w.jobs.act[j].live != 0 { abandon(mut w, j) } }
+    w.jobs.mode = mode; w.jobs.mode_score = 0.0; w.jobs.mode_goal = 0; w.jobs.seed = seed; w.jobs.mode_t = if mode == MODE_ENDLESS { 150.0 } else if mode == MODE_CHAOS { 420.0 } else if mode == MODE_PARKOUR { 300.0 } else if mode == MODE_DAILY { 480.0 } else { 0.0 }
+    if mode == MODE_CAREER || mode == MODE_SANDBOX { refresh_offers(mut w, true) } else if mode != MODE_CUSTOM { deal(mut w) }
+}
+priv fn deal(mut w: World) { let m = w.jobs.mode; w.jobs.seed = hash(w.jobs.seed + 13); let s = w.jobs.seed; let l = if m == MODE_CHAOS { 9 } else { umin(12, 2 + w.jobs.mode_goal) }; let p = if m == MODE_DAILY || m == MODE_TRIAL { if w.jobs.mode_goal == 0 { w.city.hq } else { w.hero.p } } else { w.hero.p }; let j = make_job(w, mut s, l, m, p); let _ = accept(mut w, j) }
+priv fn end_mode(mut w: World) { let m = w.jobs.mode.to_u64(); let v = w.jobs.mode_score; let better = if m == MODE_TRIAL.to_u64() { w.prog.best[m] == 0.0 || v < w.prog.best[m] } else { v > w.prog.best[m] }; if better { w.prog.best[m] = v }; if m == MODE_DAILY.to_u64() { bump(mut w, S_DAILY, 1.0); w.prog.daily_best = fmax(w.prog.daily_best, v) }; note(mut w, N_TEXT, 30 + m.to_u32(), v, if better { 1.0 } else { 0.0 }); w.jobs.mode_t = -5.0; for j in 0..ACTIVE { if w.jobs.act[j].live != 0 { abandon(mut w, j) } }; w.jobs.mode = MODE_CAREER; refresh_offers(mut w, true); let p = w.hero.p; sfx(mut w, X_CHEER, p, 1.0, 0.9) }
+priv fn mode_done(mut w: World, pay: f32, stars: u32, flawless: bool, cond: f32) {
+    let m = w.jobs.mode; if m == MODE_CAREER || m == MODE_SANDBOX { return }
+    w.jobs.mode_goal = w.jobs.mode_goal + 1
+    if m == MODE_CUSTOM { w.jobs.mode = MODE_CAREER; note(mut w, N_TEXT, 38, pay, stars.to_f32()); return }
+    if m == MODE_TRIAL { if w.jobs.mode_goal >= 5 { w.jobs.mode_score = w.jobs.mode_t; end_mode(mut w); return } }
+    else if m == MODE_FRAGILE { if cond < 0.35 { end_mode(mut w); return }; w.jobs.mode_score = w.jobs.mode_score + 1.0 }
+    else if m == MODE_ENDLESS { w.jobs.mode_score = w.jobs.mode_score + 1.0; w.jobs.mode_t = w.jobs.mode_t + 42.0 + stars.to_f32() * 9.0 }
+    else if m != MODE_PARKOUR { w.jobs.mode_score = w.jobs.mode_score + pay * (if flawless { 1.5f32 } else { 1.0f32 }) }
+    deal(mut w)
+}
+priv fn mode_step(mut w: World, dt: f32) { let m = w.jobs.mode; if m == MODE_CUSTOM { let any = false; for j in 0..ACTIVE { if w.jobs.act[j].live != 0 { any = true } }; if !any { w.jobs.mode = MODE_CAREER }; return }; if m == MODE_TRIAL || m == MODE_FRAGILE { w.jobs.mode_t = w.jobs.mode_t + dt } else { w.jobs.mode_t = w.jobs.mode_t - dt; if w.jobs.mode_t <= 0.0 { end_mode(mut w) } } }

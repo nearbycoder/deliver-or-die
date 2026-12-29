@@ -1,0 +1,348 @@
+/// The courier. A forgiving capsule with a large vocabulary of ways to leave the ground.
+namespace dod
+
+priv const WALK: f32 = 5.6
+priv const RUN: f32 = 8.6
+priv const JUMP: f32 = 7.3
+
+/// Score a move and keep the combo alive.
+pub fn trick(mut w: World, id: u32) {
+    // Variety pays: anything among the last four moves is worth a fraction and barely extends the chain.
+    let stale = false; for k in 0..4u64 { if w.hero.seen[k] == id + 1 { stale = true } }
+    let slot = (w.hero.chain % 4).to_u64(); w.hero.last = id; if !stale { w.hero.seen[slot] = id + 1; w.hero.chain = w.hero.chain + 1 }; w.hero.combo_t = if stale { fmax(w.hero.combo_t, 0.8) } else { 3.4 }; w.hero.flash = 1.0
+    let m = 1.0 + 0.25 * umin(w.hero.chain, 16).to_f32()
+    let pts = MOVE_PTS[id.to_u64()].to_f32() * m * (if stale { 0.12f32 } else { 1.0f32 })
+    w.hero.combo = w.hero.combo + pts
+    if pts >= 8.0 { note(mut w, N_MOVE, id, pts, w.hero.chain.to_f32()) }
+}
+priv fn bank(mut w: World) {
+    if w.hero.combo > 0.0 {
+        best(mut w, S_COMBO, w.hero.combo)
+        let s = w.hero.combo * boost(w, U_STYLE)
+        for i in 0..ACTIVE { if w.jobs.act[i].live != 0 && w.jobs.act[i].picked != 0 { w.jobs.act[i].style = w.jobs.act[i].style + s } }
+        if w.jobs.mode == 3 { w.jobs.mode_score = w.jobs.mode_score + s }
+        if w.hero.combo > 120.0 { note(mut w, N_COMBO, w.hero.chain, w.hero.combo) }
+        w.prog.rep[R_PARKOUR] = w.prog.rep[R_PARKOUR] + s * 0.002
+    }
+    w.hero.combo = 0.0; w.hero.chain = 0; w.hero.last = 0; for k in 0..4u64 { w.hero.seen[k] = 0 }
+}
+/// How much the current load slows the courier, 0 to 1.
+pub fn burden(w: World) -> f32 { sat((w.hero.load - 14.0 - up(w, U_STRENGTH)) / 70.0) }
+priv fn go(mut h: Hero, s: u32) { h.state = s; h.t = 0.0 }
+/// Lose control completely, with momentum.
+pub fn tumble(mut w: World, v: V3, spin: f32) {
+    if w.hero.state == H_TUMBLE { return }
+    let p = w.hero.p; let yaw = w.hero.yaw
+    if w.ride.on != 0 { w.ride.on = 0 }
+    let k = HERO_BODY * PER
+    w.phys.shapes[k] = Shape { c: v3(0.0, 1.15, 0.0), h: v3(0.21, 0.30, 0.14) }; w.phys.shapes[k + 1] = Shape { c: v3(0.0, 1.62, 0.0), h: v3(0.17, 0.0, 0.0), ball: 1 }; w.phys.shapes[k + 1].h = v3(0.17, 0.17, 0.17); w.phys.shapes[k + 2] = Shape { c: v3(0.0, 0.5, 0.0), h: v3(0.15, 0.42, 0.12) }
+    make_body(mut w.phys, HERO_BODY, 3, 70.0, p, q_yaw(yaw), V3 {})
+    w.phys.bodies[HERO_BODY].v = v; w.phys.bodies[HERO_BODY].w = v3(rnd(w.tick, 3) - 0.5, rnd(w.tick, 4) - 0.5, rnd(w.tick, 5) - 0.5).mul(spin * 2.0).sub(right_of(yaw).mul(spin)); w.phys.bodies[HERO_BODY].fric = 0.5; w.phys.bodies[HERO_BODY].rest = 0.25
+    go(mut w.hero, H_TUMBLE); w.hero.spin = 0.0; w.hero.spin_v = 0.0; w.hero.rope_t = 0.0
+    bump(mut w, S_TUMBLES, 1.0); sfx(mut w, X_YELP, p, 0.9, 0.9 + rnd(w.tick, 6) * 0.3)
+    for i in 0..ACTIVE { w.jobs.act[i].tumbles = w.jobs.act[i].tumbles + 1 }
+    drop_all(mut w, v.mul(0.7)); w.cam.shake = fmax(w.cam.shake, 0.5); w.hero.combo = 0.0; w.hero.chain = 0
+}
+@repr(C) @derive(Copy)
+pub struct Ledge { pub ok: u32 = 0, pub y: f32 = 0.0, pub at: V3 = V3 {}, pub n: V3 = V3 {}, pub far: f32 = 0.0, pub thin: u32 = 0, pub gap: f32 = 0.0 }
+/// Look for something to climb onto ahead of `p`.
+priv fn ledge(w: World, p: V3, d: V3, low: f32, high: f32, reach: f32) -> Ledge {
+    let l = Ledge {}
+    let near = Hit {}
+    let y = low
+    while y < high { let h = ray(w.phys, p.add(v3(0.0, y, 0.0)), d, reach, RAY_NO_GROUND, 0); if h.kind != HIT_NONE && fabs(h.n.y) < 0.35 && h.tag & TAG_NOCLIMB == 0 && h.t < near.t { near = h }; y = y + 0.42 }
+    if near.kind == HIT_NONE { return l }
+    let hit = p.mad(d, near.t); let into = near.n.flat().unit().neg()
+    let down = ray(w.phys, v3(hit.x, p.y + high + 0.15, hit.z).mad(into, 0.22), v3(0.0, -1.0, 0.0), high - low + 0.35, 0, 0)
+    if down.kind == HIT_NONE || down.n.y < 0.65 { return l }
+    let top = p.y + high + 0.15 - down.t
+    if top - p.y < low { return l }
+    let head = ray(w.phys, v3(hit.x, top + 0.1, hit.z).mad(into, 0.22), v3(0.0, 1.0, 0.0), 1.1, RAY_NO_GROUND, 0)
+    if head.kind != HIT_NONE { return l }
+    let beyond = ray(w.phys, v3(hit.x, top + 0.4, hit.z).mad(into, 1.15), v3(0.0, -1.0, 0.0), 1.0, 0, 0)
+    l.ok = 1; l.y = top - p.y; l.at = v3(hit.x, top, hit.z); l.n = near.n; l.far = near.t; l.gap = near.t
+    if beyond.kind == HIT_NONE || beyond.t > 0.75 { l.thin = 1 }
+    l
+}
+priv fn path(mut h: Hero, over: V3, to: V3, dur: f32, exit: V3) { h.from = h.p; h.over = over; h.to = to; h.dur = dur; h.exit = exit; go(mut h, H_PATH) }
+priv fn clear_at(w: World, p: V3) -> bool { let h = Hit {}; push_out(w.phys, p.add(v3(0.0, 0.75, 0.0)), 0.28, mut h).len2() < 0.0004 && push_out(w.phys, p.add(v3(0.0, 1.4, 0.0)), 0.26, mut h).len2() < 0.0004 }
+/// Start a vault or mantle if something suitable is ahead.
+priv fn traverse(mut w: World, d: V3, high: f32, jumping: bool) -> bool {
+    let h = w.hero; let speed = h.v.flat().len(); let l = ledge(w, h.p, d, 0.34, high, 0.75 + speed * 0.07)
+    if l.ok == 0 || l.n.dot(d) > -0.35 { return false }
+    let into = l.n.flat().unit().neg(); let fast = speed > 4.2; let k = boost(w, U_VAULT)
+    let over = v3(l.at.x, l.at.y + 0.12, l.at.z).mad(into, 0.1)
+    if l.y < 1.45 && l.thin != 0 && fast {
+        let far = l.at.mad(into, 1.35); let g = ray(w.phys, v3(far.x, l.at.y + 0.3, far.z), v3(0.0, -1.0, 0.0), 6.0, 0, 0); let ty = if g.kind != HIT_NONE && l.at.y + 0.3 - g.t > h.p.y - 0.4 { l.at.y + 0.3 - g.t } else { fmin(l.at.y - 0.25, h.p.y + 0.3) }
+        let to = v3(far.x, ty, far.z)
+        if clear_at(w, to) {
+            path(mut w.hero, over.add(v3(0.0, 0.10, 0.0)), to, 0.36 / k, into.mul(fmax(speed, 6.0) * 1.05)); w.hero.side = if h.side >= 0.0 { -1.0 } else { 1.0 }
+            let id = if speed > 8.2 && l.y > 0.9 { MV_KONG_VAULT } else if speed > 8.0 { MV_SPEED_VAULT } else if l.y > 1.0 { MV_DASH_VAULT } else { MV_LAZY_VAULT }
+            trick(mut w, id); bump(mut w, S_VAULTS, 1.0); sfx(mut w, X_WHOOSH, h.p, 0.4, 1.2); return true
+        }
+    }
+    let to = l.at.mad(into, 0.42)
+    if !clear_at(w, to.add(v3(0.0, 0.05, 0.0))) { return false }
+    let slow = 1.0 + burden(w)
+    if l.y < 0.95 && fast { path(mut w.hero, over, to, 0.20 * slow / k, into.mul(speed)); trick(mut w, MV_LAZY_VAULT) }
+    else { path(mut w.hero, over.sub(into.mul(0.35)), to, (0.22 + l.y * 0.13) * slow / k, into.mul(if fast { 4.5 } else { 1.0 })); trick(mut w, if jumping { MV_CLIMB_UP } else { MV_MANTLE }) }
+    bump(mut w, S_VAULTS, 1.0); sfx(mut w, X_GRAB, h.p, 0.5, 0.9)
+    true
+}
+priv fn leap(mut w: World, extra: f32) {
+    let k = (1.0 + up(w, U_JUMP) * 0.005) * (1.0 - 0.42 * burden(w)); w.hero.v.y = fmax(w.hero.v.y, 0.0) * 0.3 + (JUMP + extra) * k; w.hero.v = w.hero.v.add(w.hero.base.flat().mul(0.0))
+    go(mut w.hero, H_AIR); w.hero.air = 0.0; w.hero.top = w.hero.p.y; w.hero.coyote = 0.0; w.hero.jbuf = 0.0; w.hero.squash = -0.5; w.hero.stam = fmax(0.0, w.hero.stam - 4.0); w.hero.spun = 0.0; w.hero.dash = 0
+    sfx(mut w, X_JUMP, w.hero.p, 0.5, 1.0 + extra * 0.05); let p = w.hero.p; for i in 0..5u32 { let a = i.to_f32() * 1.257; puff(mut w, p.add(v3(0.0, 0.08, 0.0)), v3(a.cos() * 1.3, 0.5, a.sin() * 1.3), 0.4, 0.14, hex(15788258), 0) }
+}
+priv fn land(mut w: World, fall: f32, vy: f32, wish: V3) {
+    let h = w.hero; let soft = 5.0 + up(w, U_BONES); let roll = w.input.held & B_CROUCH != 0
+    best(mut w, S_FALL, fall); w.hero.squash = sat(fall * 0.12); w.hero.spin = 0.0; w.hero.spin_v = 0.0; w.hero.walls = 0
+    if h.spun > 5.2 { bump(mut w, S_FLIPS, (h.spun / 6.28 + 0.2).floor()); trick(mut w, if h.spun > 11.0 { if h.spin_axis == 0 { MV_DOUBLE_FRONT } else { MV_DOUBLE_BACK } } else if h.spin_axis == 0 { MV_FRONT_FLIP } else if h.spin_axis == 1 { MV_BACK_FLIP } else if h.spin_axis == 2 { MV_SIDE_FLIP } else { MV_CORKSCREW }) }
+    else if h.spin > 1.2 && h.spin < 5.0 && w.assist < 0.5 { let v = h.v; go(mut w.hero, H_GROUND); tumble(mut w, v3(v.x, 2.0, v.z), 4.0); return }
+    w.hero.spun = 0.0
+    if vy < -3.0 { sfx(mut w, X_LAND, h.p, sat(0.2 - vy * 0.04), 1.0); let n = umin((0.0 - vy).to_u32(), 14); for i in 0..n { let a = i.to_f32() * 6.283 / n.to_f32(); puff(mut w, h.p.add(v3(0.0, 0.1, 0.0)), v3(a.cos() * 2.4, 0.6, a.sin() * 2.4), 0.5, 0.18, hex(15245982), 0) } }
+    w.hero.impact = fmax(w.hero.impact, sat(0.0 - vy * 0.05)); w.cam.kick = fmax(w.cam.kick, sat((0.0 - vy - 5.0) * 0.04))
+    if fall > soft && !roll {
+        if fall > soft + 5.0 || rnd(w.tick, 9) > 0.5 + up(w, U_STEADY) * 0.004 { let v = h.v; go(mut w.hero, H_GROUND); tumble(mut w, v3(v.x, fmin(4.0, 0.0 - vy * 0.25), v.z), 5.0); return }
+        w.hero.stun = 0.35; trick(mut w, MV_STUMBLE_SAVE)
+    }
+    if roll && fall > 2.0 {
+        let cap = soft + 12.0 + up(w, U_ROLL) * 0.3
+        if fall > cap { tumble(mut w, v3(h.v.x, 4.0, h.v.z), 6.0); return }
+        go(mut w.hero, H_ROLL); let d = if wish.len2() > 0.1 { wish } else { dir(h.yaw) }; w.hero.v = d.mul(fmax(h.v.flat().len(), 6.5)); bump(mut w, S_ROLLS, 1.0); trick(mut w, if fall > soft { MV_PERFECT_ROLL } else { MV_SAFETY_ROLL }); if fall > 9.0 { trick(mut w, MV_ROOF_DROP) }; return
+    }
+    go(mut w.hero, H_GROUND)
+    if fall < 1.0 && h.air > 0.6 && w.input.my == 0.0 && w.input.mx == 0.0 { trick(mut w, MV_PRECISION_LANDING) }
+}
+/// Slide the capsule through the world. Returns true when something wall-like was touched.
+priv fn sweep(mut w: World, dt: f32) -> bool {
+    let steps = (w.hero.v.len() * dt / 0.22).ceil().max(1.0).to_u64(); let h = dt / steps.to_f32(); let hitw = false; let low = w.hero.state == H_SLIDE || w.hero.state == H_ROLL
+    for _s in 0..steps {
+        w.hero.p = w.hero.p.mad(w.hero.v, h)
+        for k in 0..3u64 {
+            if low && k == 2 { continue }
+            let y: f32 = if k == 0 { 0.48 } else if k == 1 { if low { 0.62 } else { 0.95 } } else { 1.46 }; let r: f32 = if k == 0 { 0.30 } else { 0.31 }
+            let hit = Hit {}; let c = w.hero.p.add(v3(0.0, y, 0.0)); let o = push_out(w.phys, c, r, mut hit)
+            if o.len2() < 0.0000001 { continue }
+            if hit.kind == HIT_KIN && hit.tag & TAG_CAR != 0 { let vel = w.phys.kins[hit.id.to_u64()].vel; let rel = vel.sub(w.hero.v); if vel.dot(hit.n) > 5.5 && rel.dot(hit.n) > 4.0 && w.hero.state != H_TUMBLE { let v = vel.mul(0.9).add(v3(0.0, 5.5, 0.0)); tumble(mut w, v, 7.0); sfx(mut w, X_CRASH, c, 0.8, 1.1); note(mut w, N_CLIP, 1, 1.0); return true } }
+            if k == 0 && o.y > 0.0 && hit.n.y > 0.5 { w.hero.p.y = w.hero.p.y + o.y } else { w.hero.p = w.hero.p.add(o) }
+            let into = w.hero.v.dot(hit.n); if into < 0.0 { w.hero.v = w.hero.v.mad(hit.n, 0.0 - into); if hit.tag & (TAG_THIN | TAG_LADDER | TAG_RAIL) == TAG_THIN && fabs(hit.n.y) < 0.4 { let sd = v3(0.0 - hit.n.z, 0.0, hit.n.x); let sp = w.hero.v.dot(sd); w.hero.v = w.hero.v.mad(sd, (if sp < 0.0 { into } else { 0.0 - into }) * 0.85) } }
+            if fabs(hit.n.y) < 0.4 { hitw = true; w.hero.n = hit.n }
+        }
+    }
+    for i in 0..BODIES {
+        let b = w.phys.bodies[i]
+        if b.live == 0 || i == HERO_BODY || held_body(w, i) || (w.ride.on != 0 && i == RIDE_BODY) { continue }
+        let c = w.hero.p.add(v3(0.0, 0.8, 0.0)); if b.p.sub(c).len2() > (b.rad + 1.3) * (b.rad + 1.3) { continue }
+        for s in 0..b.shapes.to_u64() { let sh = w.phys.shapes[i * PER + s]; for k in 0..2u64 { let q = w.hero.p.add(v3(0.0, if k == 0 { 0.45 } else { 1.2 }, 0.0)); let q1 = q; let hit = Hit {}; let hh = if sh.ball != 0 { v3(sh.h.x, sh.h.x, sh.h.x).mul(0.8) } else { sh.h }
+            if sphere_out(mut q1, 0.30, Solid { c: b.p.add(b.m.rot(sh.c)), h: hh, m: b.m }, mut hit) {
+                let o = q1.sub(q); let share = sat(1.0 / (b.im * 70.0 + 0.0001) / 2.0); if hit.n.y > 0.6 && k == 0 { w.hero.p.y = w.hero.p.y + o.y; if w.hero.v.y < 0.0 { w.hero.v.y = 0.0 }; w.hero.base = b.v; w.hero.coyote = 0.1; continue }
+                w.hero.p = w.hero.p.add(o.flat().mul(share)); let into = w.hero.v.sub(b.v).dot(hit.n); if into < 0.0 { let m = 1.0 / (b.im + 1.0 / 70.0); let at = q.mad(hit.n, -0.3); kick(mut w.phys.bodies[i], at, hit.n.mul(into * m * 0.8)); w.hero.v = w.hero.v.mad(hit.n, 0.0 - into * share); if into < -5.0 { sfx(mut w, X_THUD, q, 0.4, 1.0) } } } } }
+    }
+    hitw
+}
+pub fn held_body(w: World, i: u64) -> bool { for k in 0..w.nhold.to_u64() { if w.hold[k].to_u64() + PARCEL_BODY == i { return true } }; w.back != 0 && (w.back - 1).to_u64() + PARCEL_BODY == i }
+priv fn air_steer(mut w: World, wish: V3, dt: f32, k: f32) { let h = w.hero; let f = h.v.flat(); let cap = fmax(f.len(), 6.4 * boost(w, U_RUN)); let nv = f.mad(wish, 15.0 * boost(w, U_AIR) * k * dt).cap(cap); w.hero.v.x = nv.x; w.hero.v.z = nv.z }
+
+pub fn step_hero(mut w: World, dt: f32) {
+    let inp = w.input; let press = inp.press; let held = inp.held
+    w.hero.pp = w.hero.p; w.hero.pyaw = w.hero.yaw; w.hero.t = w.hero.t + dt; w.hero.jbuf = if press & B_JUMP != 0 { 0.14 } else { fmax(0.0, w.hero.jbuf - dt) }
+    w.hero.lock = fmax(0.0, w.hero.lock - dt); w.hero.last_wall = fmax(0.0, w.hero.last_wall - dt); w.hero.flash = fmax(0.0, w.hero.flash - dt * 2.0); w.hero.stun = fmax(0.0, w.hero.stun - dt); w.hero.squash = ease(w.hero.squash, 0.0, 9.0, dt); w.hero.impact = ease(w.hero.impact, 0.0, 8.0, dt); w.hero.reach_t = fmax(0.0, w.hero.reach_t - dt * 3.0); w.hero.wave = fmax(0.0, w.hero.wave - dt); w.hero.rope_t = fmax(0.0, w.hero.rope_t - dt * 4.0)
+    if w.hero.combo_t > 0.0 { w.hero.combo_t = w.hero.combo_t - dt; if w.hero.combo_t <= 0.0 { bank(mut w) } }
+    let fw = dir(inp.yaw); let rt = right_of(inp.yaw); let wish = fw.mul(inp.my).add(rt.mul(inp.mx)).cap(1.0); let moving = wish.len() > 0.1
+    let st = w.hero.state
+    if press & B_RESET != 0 && w.hero.safe_t > 0.0 { rescue(mut w); return }
+    if st == H_RIDE { return }
+    if st == H_TUMBLE { limp(mut w, wish, dt); return }
+    let sprint = held & B_SPRINT != 0 && w.hero.stam > 1.0 && moving; let bur = burden(w); let run = (if sprint { RUN } else { WALK }) * boost(w, U_RUN) * (1.0 - 0.55 * bur) * (if held & B_AIM != 0 { 0.55f32 } else { 1.0f32 }) * (if w.hero.stun > 0.0 { 0.35f32 } else { 1.0f32 })
+    let regen = (if sprint { -6.5f32 * (1.0 + bur) } else { 16.0f32 * boost(w, U_REGEN) }) * (if st == H_AIR { 0.3f32 } else { 1.0f32 }); let maxs = 100.0 * boost(w, U_STAMINA); w.hero.stam = clamp(w.hero.stam + regen * dt, 0.0, maxs)
+    if w.hero.p.z > QUAY && w.hero.p.y < WATER - 0.6 && st != H_SWIM && st != H_PATH && st != H_CLIMB { if w.hero.v.y < -7.0 { trick(mut w, if held & B_CROUCH != 0 { MV_DIVE } else { MV_BELLY_FLOP }) }; go(mut w.hero, H_SWIM); w.hero.v = w.hero.v.mul(0.4); sfx(mut w, X_SPLASH, w.hero.p, 1.0, 1.0); let p = v3(w.hero.p.x, WATER, w.hero.p.z); burst(mut w, p, 26, 5.0, 0.9, 0.16, hex(13628671), 1) }
+    if press & B_GRAPPLE != 0 && st != H_PATH { if st == H_SWING { release(mut w) } else if w.prog.up[U_GRAPPLE.to_u64()] > 0 { throw_line(mut w) } }
+    let g = w.phys.gravity
+    let s = w.hero.state
+    if s == H_GROUND || s == H_SLIDE || s == H_ROLL {
+        let probe = ray(w.phys, w.hero.p.add(v3(0.0, 0.55, 0.0)), v3(0.0, -1.0, 0.0), 0.55 + 0.42, 0, 0); let stand = probe.kind != HIT_NONE
+        let base = if probe.kind == HIT_KIN { w.phys.kins[probe.id.to_u64()].vel } else if stand { V3 {} } else { w.hero.base }; let tag = if stand { probe.tag } else { 0 }
+        if !stand && w.hero.coyote <= 0.0 { go(mut w.hero, H_AIR); w.hero.air = 0.0; w.hero.top = w.hero.p.y; w.hero.coyote = 0.10 + up(w, U_COYOTE) * 0.001; w.hero.v = w.hero.v.add(base); w.hero.base = V3 {}; return }
+        w.hero.coyote = fmax(0.0, w.hero.coyote - dt)
+        // Walking speed is relative to whatever is underfoot, so stepping on or off a moving roof keeps momentum.
+        if stand { let d = base.sub(w.hero.base).flat(); if d.len2() > 1.0 { w.hero.v = w.hero.v.sub(d).cap(26.0) } }
+        if stand { let y = w.hero.p.y + 0.55 - probe.t; w.hero.p.y = if y > w.hero.p.y { mix(w.hero.p.y, y, sat(dt * 22.0)) } else { y } }
+        if tag & TAG_BOUNCE != 0 { bounce(mut w, 9.5); return }
+        if probe.kind == HIT_KIN && tag & TAG_CAR != 0 && base.len() > 4.0 { if w.hero.surf == 0 { trick(mut w, MV_CAR_SURF) }; w.hero.surf = 1 } else { w.hero.surf = 0 }
+        if probe.kind != HIT_KIN && probe.n.y > 0.85 { w.hero.safe_t = w.hero.safe_t + dt; if w.tick % 20 == 0 { w.hero.safe = w.hero.p } }
+        let ice = w.phys.slick; let gd = if stand { probe.n } else { v3(0.0, 1.0, 0.0) }
+        if s == H_GROUND {
+            let want = wish.mul(run); let cur = w.hero.v.flat(); let speeding = want.dot(cur) > want.len2() * 0.5
+            let acc = (if moving { 34.0f32 } else { 40.0f32 }) * (1.0 - 0.5 * bur) * ice * (if w.nhold > 1 { 0.5f32 } else { 1.0f32 }); let d = want.sub(cur); let nv = if cur.len() > run + 0.5 && speeding { cur.add(wish.mul(cur.len()).sub(cur).mul(sat(dt * 5.0))).mul(1.0 - 0.9 * dt) } else { cur.add(d.cap(acc * dt)) }
+            w.hero.v = v3(nv.x, 0.0, nv.z)
+            if tag & TAG_BELT != 0 { w.hero.v = w.hero.v.add(v3(0.0, 0.0, 6.0 * dt)) }
+            let down = v3(gd.x, 0.0, gd.z); if gd.y < 0.80 { w.hero.v = w.hero.v.mad(down, 22.0 * dt) }
+            if moving && held & B_AIM == 0 { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(wish) - w.hero.yaw), -13.0 * dt, 13.0 * dt) } else if held & B_AIM != 0 { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(inp.yaw - w.hero.yaw), -13.0 * dt, 13.0 * dt) }
+            if press & B_CROUCH != 0 && w.hero.v.len() > 5.0 { go(mut w.hero, H_SLIDE); w.hero.v = w.hero.v.unit().mul(fmin(w.hero.v.len() * 1.18 + 1.0, 14.0)); trick(mut w, MV_SLIDE); sfx(mut w, X_SLIDE, w.hero.p, 0.5, 1.0) }
+            if w.hero.jbuf > 0.0 { if moving && traverse(mut w, wish.unit(), 1.5, false) { return }; let fast = w.hero.v.len() > 7.5; w.hero.v = w.hero.v.add(base); w.hero.base = V3 {}; leap(mut w, if fast { 0.4 } else { 0.0 }); trick(mut w, if fast { MV_SPRINT_JUMP } else { MV_HOP }); return }
+            if sprint && w.hero.v.len() > 6.5 && w.hero.lock <= 0.0 && traverse(mut w, w.hero.v.unit(), 1.25, false) { return }
+            if tag & TAG_RAIL != 0 && moving && w.tick % 40 == 0 { trick(mut w, MV_RAIL_BALANCE) }
+        } else {
+            let slide = s == H_SLIDE; let k = if slide { 3.4 / boost(w, U_SLIDE) } else { 1.2 }; let sp = w.hero.v.flat(); let down = v3(gd.x, 0.0, gd.z)
+            let nv = sp.mul(1.0 - k * ice * dt / fmax(1.0, sp.len() * 0.18)).mad(down, 26.0 * dt).mad(wish, 7.0 * dt); w.hero.v = v3(nv.x, 0.0, nv.z).cap(24.0); if nv.len() > 0.5 { w.hero.yaw = yaw_of(nv) }
+            if slide && w.tick % 3 == 0 { let p = w.hero.p; puff(mut w, p.add(v3(0.0, 0.1, 0.0)), v3(0.0, 0.8, 0.0), 0.5, 0.16, hex(15788258), 0) }
+            if slide && tag & TAG_RAIL != 0 && w.tick % 24 == 0 { trick(mut w, MV_RAIL_GRIND) }
+            if w.hero.jbuf > 0.0 { let was = slide; w.hero.v = w.hero.v.add(base); w.hero.base = V3 {}; leap(mut w, 0.9); trick(mut w, if was { MV_SLIDE_HOP } else { MV_SPRINT_JUMP }); return }
+            if (slide && (w.hero.v.len() < 3.0 || (held & B_CROUCH == 0 && w.hero.t > 0.25))) || (!slide && w.hero.t > 0.52) { go(mut w.hero, H_GROUND) }
+        }
+        w.hero.base = base; let keep = w.hero.v; w.hero.v = keep.add(base); let _ = sweep(mut w, dt); if w.hero.state == H_TUMBLE { return }; w.hero.v = w.hero.v.sub(base); w.hero.v.y = 0.0
+        if stand && w.hero.p.y < w.hero.pp.y - 0.0 && w.hero.p.y < ground(w.hero.p.x, w.hero.p.z) { w.hero.p.y = ground(w.hero.p.x, w.hero.p.z) }
+        let d = w.hero.v.len() * dt; let old = w.hero.gait; w.hero.gait = old + d * (if sprint { 1.02f32 } else { 1.25f32 }); bump(mut w, S_DISTANCE, d * 0.001)
+        if w.hero.state == H_GROUND && (old / 1.9635).floor() != (w.hero.gait / 1.9635).floor() && d > 0.01 { sfx(mut w, X_STEP, w.hero.p, if sprint { 0.35 } else { 0.2 }, if tag & TAG_THIN != 0 { 1.4 } else { 0.9 + rnd(w.tick, 2) * 0.2 }) }
+        let turn = wrap_pi(w.hero.yaw - w.hero.pyaw) / dt; w.hero.lean = ease(w.hero.lean, clamp(turn * w.hero.v.len() * 0.006, -0.35, 0.35), 8.0, dt)
+        return
+    }
+    if s == H_PATH {
+        let h = w.hero; let t = sat(h.t / h.dur); let e = t * t * (3.0 - 2.0 * t); let a = h.from.lerp(h.over, e); let b = h.over.lerp(h.to, e); w.hero.p = a.lerp(b, e); w.hero.v = V3 {}; if h.exit.len2() > 0.2 { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(h.exit) - w.hero.yaw), -12.0 * dt, 12.0 * dt) }
+        if t >= 1.0 { w.hero.v = h.exit; w.hero.lock = 0.12; go(mut w.hero, H_GROUND); w.hero.coyote = 0.12; if w.hero.jbuf > 0.0 { leap(mut w, 0.8) } }
+        return
+    }
+    if s == H_WALL { wall_run(mut w, wish, dt); return }
+    if s == H_UPWALL {
+        w.hero.v.y = w.hero.v.y - 11.0 * dt; let n = w.hero.n; w.hero.p = w.hero.p.add(v3(0.0, w.hero.v.y * dt, 0.0)); w.hero.gait = w.hero.gait + dt * 9.0; let high = 2.2 + up(w, U_REACH) * 0.01
+        if traverse(mut w, n.neg(), high, true) { return }
+        let wallh = ray(w.phys, w.hero.p.add(v3(0.0, 1.0, 0.0)), n.neg(), 0.9, RAY_NO_GROUND, 0)
+        if w.hero.jbuf > 0.0 { wall_jump(mut w, n); return }
+        if w.hero.v.y < 0.4 || wallh.kind == HIT_NONE { go(mut w.hero, H_AIR); w.hero.v = n.mul(0.6); w.hero.last_wall = 0.5 }
+        return
+    }
+    if s == H_CLIMB {
+        let n = w.hero.n; let mv = if moving { if wish.dot(n) < 0.1 || inp.my > 0.3 { inp.my } else { inp.my } } else { 0.0 }; let fast = held & B_CROUCH != 0; let vy = if fast { -9.0 } else { mv * 3.4 * (1.0 - 0.4 * bur) }
+        w.hero.p.y = w.hero.p.y + vy * dt; w.hero.gait = w.hero.gait + vy * dt * 2.6; w.hero.v = V3 {}; w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(n.neg()) - w.hero.yaw), -9.0 * dt, 9.0 * dt)
+        if fast && w.tick % 30 == 0 { trick(mut w, MV_FIREMAN_SLIDE) }
+        let still = ray(w.phys, w.hero.p.add(v3(0.0, 0.9, 0.0)), n.neg(), 0.95, RAY_NO_GROUND, 0); let feet = ray(w.phys, w.hero.p.add(v3(0.0, 0.2, 0.0)), n.neg(), 0.95, RAY_NO_GROUND, 0)
+        if w.hero.jbuf > 0.0 { wall_jump(mut w, n); return }
+        if vy > 0.0 && (still.kind == HIT_NONE || still.tag & TAG_LADDER == 0) { if traverse(mut w, n.neg(), 1.9, true) { return }; if feet.kind == HIT_NONE { w.hero.v = n.neg().mul(3.0).add(v3(0.0, 3.0, 0.0)); go(mut w.hero, H_AIR); return } }
+        if vy < 0.0 { let gr = ray(w.phys, w.hero.p.add(v3(0.0, 0.4, 0.0)).mad(n, 0.1), v3(0.0, -1.0, 0.0), 0.5, 0, 0); if gr.kind != HIT_NONE { go(mut w.hero, H_GROUND); return }; if feet.kind == HIT_NONE && still.kind == HIT_NONE { go(mut w.hero, H_AIR) } }
+        return
+    }
+    if s == H_HANG {
+        w.hero.v = V3 {}; w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(w.hero.n.neg()) - w.hero.yaw), -12.0 * dt, 12.0 * dt)
+        if w.hero.t > 0.1 && (wish.dot(w.hero.n) < -0.3 || w.hero.jbuf > 0.0) { let n = w.hero.n; if traverse(mut w, n.neg(), 2.7 + up(w, U_REACH) * 0.01, true) { return } }
+        if wish.dot(w.hero.n) > 0.5 && w.hero.jbuf > 0.0 { let n = w.hero.n; wall_jump(mut w, n); trick(mut w, MV_LEDGE_LEAP); return }
+        if press & B_CROUCH != 0 { go(mut w.hero, H_AIR); w.hero.last_wall = 0.5; w.hero.top = w.hero.p.y }
+        return
+    }
+    if s == H_SWING {
+        let c = w.hero.p.add(v3(0.0, 1.2, 0.0)); w.hero.v = w.hero.v.add(v3(0.0, g * dt, 0.0)).mad(wish, 9.0 * dt); if held & B_JUMP != 0 { w.hero.line = fmax(3.0, w.hero.line - 9.0 * dt) }
+        let d = w.hero.rope.sub(c); let l = d.len(); if l > w.hero.line { let n = d.mul(1.0 / l); let out = 0.0 - w.hero.v.dot(n); if out > 0.0 { w.hero.v = w.hero.v.mad(n, out) }; w.hero.v = w.hero.v.mad(n, (l - w.hero.line) * 5.0) }
+        w.hero.v = w.hero.v.mul(1.0 - 0.08 * dt).cap(34.0); w.hero.rope_t = 1.0; let touched = sweep(mut w, dt); if w.hero.v.flat().len() > 1.0 { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(w.hero.v) - w.hero.yaw), -6.0 * dt, 6.0 * dt) }
+        w.hero.air = w.hero.air + dt; bump(mut w, S_AIRTIME, dt)
+        let gr = ray(w.phys, w.hero.p.add(v3(0.0, 0.4, 0.0)), v3(0.0, -1.0, 0.0), 0.45, 0, 0); if gr.kind != HIT_NONE && w.hero.v.y < 1.0 && w.hero.t > 0.3 { go(mut w.hero, H_GROUND) } else if touched && w.hero.t > 0.3 { let n = w.hero.n; let _ = traverse(mut w, n.neg(), 2.3, true) }
+        return
+    }
+    if s == H_SWIM {
+        let sp = 3.4 * boost(w, U_SWIM) * (if sprint { 1.5f32 } else { 1.0f32 }) * (1.0 - 0.4 * bur); w.hero.v = w.hero.v.lerp(wish.mul(sp), sat(dt * 3.0)); w.hero.v.y = (WATER - 1.15 - w.hero.p.y) * 3.0; w.hero.gait = w.hero.gait + dt * (2.0 + w.hero.v.flat().len()); if moving { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(wish) - w.hero.yaw), -5.0 * dt, 5.0 * dt) }
+        if w.tick % 90 == 0 && moving { trick(mut w, MV_SWIM_STROKE) }; let hitw = sweep(mut w, dt)
+        if hitw || w.hero.jbuf > 0.0 { let n = if hitw { w.hero.n.neg() } else { dir(w.hero.yaw) }; if ladder_grab(mut w, n) { return }; if traverse(mut w, n, 2.6, true) { return } }
+        if w.hero.p.z < QUAY - 1.0 || w.hero.p.y > WATER + 0.2 { go(mut w.hero, H_AIR) }
+        return
+    }
+    // Airborne, gliding or not.
+    w.hero.air = w.hero.air + dt; bump(mut w, S_AIRTIME, dt); w.hero.coyote = fmax(0.0, w.hero.coyote - dt); w.hero.top = fmax(w.hero.top, w.hero.p.y)
+    let can_glide = w.prog.up[U_GLIDE.to_u64()] > 0
+    if s == H_AIR {
+        if w.hero.jbuf > 0.0 && w.hero.coyote > 0.0 { leap(mut w, 0.0); trick(mut w, MV_COYOTE_LEAP); return }
+        let hold: f32 = if held & B_JUMP != 0 && w.hero.v.y > 0.0 { 0.82 } else { 1.12 }; w.hero.v.y = fmax(w.hero.v.y + g * hold * dt, -46.0); air_steer(mut w, wish, dt, 1.0)
+        if press & B_TRICK != 0 && w.hero.spin_v == 0.0 && w.hero.air > 0.05 { w.hero.spin_v = 9.4; w.hero.spin = 0.001; w.hero.spin_axis = if inp.my < -0.3 { 1 } else if inp.mx > 0.4 { 2 } else if inp.mx < -0.4 { 3 } else { 0 }; sfx(mut w, X_WHOOSH, w.hero.p, 0.5, 1.4) }
+        if w.hero.spin_v > 0.0 { let was = w.hero.spin; w.hero.spin = was + w.hero.spin_v * dt; w.hero.spun = w.hero.spun + w.hero.spin_v * dt; if w.hero.spin >= 6.2832 { if held & B_TRICK != 0 { w.hero.spin = w.hero.spin - 6.2832 } else { w.hero.spin = 0.0; w.hero.spin_v = 0.0 } } }
+        if w.hero.last_wall <= 0.0 && moving && w.hero.air > 0.08 {
+            let f = w.hero.v.flat(); let md = if f.len() > 2.0 { f.unit() } else { wish.unit() }
+            if ladder_grab(mut w, wish.unit()) { return }
+            if f.len() > 4.4 && w.hero.p.y - ground(w.hero.p.x, w.hero.p.z) > 0.5 && w.hero.bulk < 0.9 {
+                for sd in [-1.0f32, 1.0f32] { let r = v3(0.0 - md.z * sd, 0.0, md.x * sd); let hit = ray(w.phys, w.hero.p.add(v3(0.0, 1.0, 0.0)), r.mad(md, 0.3).unit(), 0.85, RAY_NO_GROUND, 0)
+                    if hit.kind == HIT_SOLID && fabs(hit.n.y) < 0.2 && hit.tag & (TAG_NOCLIMB | TAG_THIN) == 0 && fabs(hit.n.dot(md)) < 0.75 && w.hero.walls < 5 { w.hero.n = hit.n; w.hero.side = sd; w.hero.walls = w.hero.walls + 1; let along = md.mad(hit.n, 0.0 - md.dot(hit.n)).unit(); let keep = fmax(f.len(), 6.6); w.hero.v = along.mul(keep).add(v3(0.0, clamp(w.hero.v.y, 0.8, 3.4), 0.0)); go(mut w.hero, H_WALL); w.hero.spin = 0.0; w.hero.spin_v = 0.0; trick(mut w, if sd < 0.0 { MV_WALL_RUN_LEFT } else { MV_WALL_RUN_RIGHT }); return } }
+            }
+            let hit = ray(w.phys, w.hero.p.add(v3(0.0, 1.1, 0.0)), wish.unit(), 0.72, RAY_NO_GROUND, 0)
+            if hit.kind != HIT_NONE && fabs(hit.n.y) < 0.3 && hit.n.dot(wish) < -0.5 && hit.tag & TAG_NOCLIMB == 0 {
+                let l = ledge(w, w.hero.p, wish.unit(), 0.5, 2.35 + up(w, U_REACH) * 0.01, 0.9)
+                if l.ok != 0 && w.hero.v.y < 5.0 { if l.y > 1.75 { w.hero.n = l.n; w.hero.p = v3(l.at.x, l.at.y - 2.02, l.at.z).mad(l.n.flat().unit(), 0.36); go(mut w.hero, H_HANG); w.hero.v = V3 {}; w.hero.top = w.hero.p.y; w.hero.spin = 0.0; w.hero.spin_v = 0.0; trick(mut w, MV_LEDGE_HANG); sfx(mut w, X_GRAB, w.hero.p, 0.6, 0.8); return } else if traverse(mut w, wish.unit(), 1.8, true) { return } }
+                if w.hero.walls < 3 && w.hero.v.y > -3.0 && held & B_JUMP != 0 && w.hero.bulk < 0.9 && hit.kind == HIT_SOLID { w.hero.walls = w.hero.walls + 1; w.hero.n = hit.n; w.hero.v = v3(0.0, fmax(w.hero.v.y, 0.0) * 0.4 + 5.4, 0.0); go(mut w.hero, H_UPWALL); trick(mut w, MV_WALL_CLIMB); return }
+            }
+        }
+        if w.hero.jbuf > 0.0 && w.hero.coyote <= 0.0 {
+            let c = w.hero.p.add(v3(0.0, 0.9, 0.0)); let bn = V3 {}; let bd: f32 = 0.95
+            for k in 0..8u64 { let a = k.to_f32() * 0.7854; let hit = ray(w.phys, c, v3(a.cos(), 0.0, a.sin()), 0.95, RAY_NO_GROUND, 0); if hit.kind != HIT_NONE && hit.t < bd && fabs(hit.n.y) < 0.3 { bd = hit.t; bn = hit.n } }
+            if bn.len2() > 0.1 && w.hero.walls < 7 { wall_jump(mut w, bn); return }
+            if can_glide && w.hero.air > 0.12 && w.hero.p.y - ground(w.hero.p.x, w.hero.p.z) > 1.5 { go(mut w.hero, H_GLIDE); w.hero.jbuf = 0.0; trick(mut w, MV_UMBRELLA_GLIDE); bump(mut w, S_GLIDES, 1.0); sfx(mut w, X_POP, w.hero.p, 0.7, 0.7) }
+        }
+    } else {
+        // Umbrella: trade height for distance, or dive to trade it for speed.
+        let dive = held & B_CROUCH != 0; let lift = 1.0 + up(w, U_GLIDE) * 0.10; let f = w.hero.v.flat(); let sp = f.len(); let sink = (if dive { -13.0f32 } else { -3.6f32 / lift }) - bur * 3.0
+        w.hero.v.y = ease(w.hero.v.y, sink + w.sky.wind.y, if w.hero.v.y < sink { 5.0 } else { 2.2 }, dt); let fd = if sp > 1.0 { f.unit() } else { dir(w.hero.yaw) }; let nd = fd.lerp(if moving { wish } else { fd }, sat(dt * 2.6)).unit(); let want = (if dive { 19.0f32 } else { 9.6f32 * lift }); let ns = ease(sp, want, 0.8, dt); let nv = nd.mul(ns).add(w.sky.wind.mul(dt * 1.6)); w.hero.v.x = nv.x; w.hero.v.z = nv.z; w.hero.yaw = yaw_of(nd); w.hero.top = w.hero.p.y + 1.0
+        w.hero.lean = ease(w.hero.lean, clamp(wrap_pi(yaw_of(nd) - yaw_of(fd)) / dt * 0.25, -0.5, 0.5), 5.0, dt); if dive && w.tick % 60 == 0 { trick(mut w, MV_DIVE_GLIDE) }
+        if press & B_JUMP != 0 && w.hero.t > 0.15 { go(mut w.hero, H_AIR); w.hero.air = 0.2; w.hero.top = w.hero.p.y; w.hero.jbuf = 0.0 }
+    }
+    if s == H_AIR && w.hero.air > 3.0 && w.tick % 60 == 0 { trick(mut w, MV_SKYDIVE) }
+    if w.hero.v.flat().len() > 1.5 && w.hero.state == H_AIR { w.hero.yaw = w.hero.yaw + clamp(wrap_pi(yaw_of(if moving { wish } else { w.hero.v }) - w.hero.yaw), -5.0 * dt, 5.0 * dt) }
+    let vy = w.hero.v.y; let _ = sweep(mut w, dt)
+    if w.hero.state == H_TUMBLE { return }
+    if vy <= 0.5 {
+        let hit = ray(w.phys, w.hero.p.add(v3(0.0, 0.6, 0.0)), v3(0.0, -1.0, 0.0), 0.68 - fmin(vy, 0.0) * dt, 0, 0)
+        if hit.kind != HIT_NONE && hit.n.y > 0.35 {
+            w.hero.p.y = w.hero.p.y + 0.6 - hit.t
+            if hit.tag & TAG_BOUNCE != 0 { bounce(mut w, clamp(0.0 - vy * 0.94, 8.5, 21.0)); return }
+            let fall = if hit.tag & TAG_SOFT != 0 || w.hero.state == H_GLIDE { 0.5 } else { w.hero.top - w.hero.p.y }
+            if hit.tag & TAG_SOFT != 0 { let p = w.hero.p; burst(mut w, p, 20, 4.0, 1.0, 0.12, hex(15907402), 2) }
+            if hit.kind == HIT_KIN { w.hero.v = w.hero.v.sub(w.phys.kins[hit.id.to_u64()].vel) }
+            land(mut w, fall, vy, wish)
+        }
+    }
+    if w.hero.p.y < -30.0 { rescue(mut w) }
+}
+pub fn rescue(mut w: World) { w.phys.bodies[HERO_BODY].live = 0; w.ride.on = 0; w.hero.p = w.hero.safe.add(v3(0.0, 0.3, 0.0)); w.hero.pp = w.hero.p; w.hero.v = V3 {}; go(mut w.hero, H_GROUND); w.hero.coyote = 0.2; w.hero.spin = 0.0; w.hero.spin_v = 0.0; note(mut w, N_TEXT, 1) }
+priv fn bounce(mut w: World, v: f32) {
+    let big = v > 11.0; w.hero.v.y = v * (1.0 + w.sky.force[E_BOUNCE.to_u64()] * 0.35); go(mut w.hero, H_AIR); w.hero.air = 0.1; w.hero.top = w.hero.p.y; w.hero.walls = 0; w.hero.coyote = 0.0; w.hero.squash = -0.8
+    trick(mut w, if big { MV_TRAMPOLINE } else { MV_AWNING_BOUNCE }); sfx(mut w, X_BOING, w.hero.p, 0.8, if big { 0.8 } else { 1.1 })
+}
+priv fn wall_jump(mut w: World, n: V3) {
+    let k = w.hero.walls > 1; let along = w.hero.v.flat(); let a = along.mad(n, 0.0 - along.dot(n)); w.hero.v = a.mul(0.75).add(n.flat().unit().mul(6.4)).add(v3(0.0, 7.0 * (1.0 + up(w, U_JUMP) * 0.004), 0.0)); go(mut w.hero, H_AIR); w.hero.air = 0.1; w.hero.jbuf = 0.0; w.hero.last_wall = 0.28; w.hero.top = w.hero.p.y; w.hero.walls = w.hero.walls + 1; w.hero.coyote = 0.0; w.hero.yaw = yaw_of(w.hero.v)
+    trick(mut w, if k { MV_TIC_TAC } else { MV_WALL_JUMP }); bump(mut w, S_WALLJUMPS, 1.0); sfx(mut w, X_JUMP, w.hero.p, 0.7, 1.25); let p = w.hero.p; burst(mut w, p.add(v3(0.0, 0.5, 0.0)), 6, 1.6, 0.4, 0.14, hex(15788258), 0)
+}
+priv fn wall_run(mut w: World, wish: V3, dt: f32) {
+    let n = w.hero.n; let max = 1.25 * boost(w, U_WALLRUN) * (1.0 - 0.5 * burden(w)); let g = w.phys.gravity; w.hero.v.y = w.hero.v.y + g * (0.22 + 0.55 * sat(w.hero.t / max)) * dt
+    let f = w.hero.v.flat(); let along = f.mad(n, 0.0 - f.dot(n)); let sp = ease(along.len(), 8.4 * boost(w, U_RUN), 1.2, dt); let a = along.unit().mul(sp); w.hero.v.x = a.x - n.x * 0.8; w.hero.v.z = a.z - n.z * 0.8; w.hero.yaw = yaw_of(a); w.hero.gait = w.hero.gait + sp * dt; bump(mut w, S_WALLRUN, sp * dt); w.hero.top = fmax(w.hero.p.y, w.hero.top - 6.0 * dt)
+    if w.tick % 9 == 0 { sfx(mut w, X_STEP, w.hero.p, 0.35, 1.2) }
+    let _ = sweep(mut w, dt); if w.hero.state == H_TUMBLE { return }
+    if w.hero.jbuf > 0.0 { wall_jump(mut w, n); return }
+    let still = ray(w.phys, w.hero.p.add(v3(0.0, 0.9, 0.0)), n.neg(), 0.95, RAY_NO_GROUND, 0)
+    let ahead = ray(w.phys, w.hero.p.add(v3(0.0, 0.9, 0.0)), a.unit(), 0.7, RAY_NO_GROUND, 0)
+    let gr = ray(w.phys, w.hero.p.add(v3(0.0, 0.4, 0.0)), v3(0.0, -1.0, 0.0), 0.45, 0, 0)
+    if gr.kind != HIT_NONE && w.hero.v.y < 0.0 { land(mut w, 0.5, w.hero.v.y, wish); return }
+    if still.kind == HIT_NONE || ahead.kind != HIT_NONE || w.hero.t > max || wish.dot(a) < -0.2 { if ahead.kind != HIT_NONE && traverse(mut w, a.unit(), 2.3, true) { return }; go(mut w.hero, H_AIR); w.hero.air = 0.1; w.hero.last_wall = 0.32; w.hero.top = w.hero.p.y; w.hero.coyote = 0.12; if still.kind == HIT_NONE { let _ = traverse(mut w, n.neg(), 1.8, true) } }
+}
+priv fn ladder_grab(mut w: World, d: V3) -> bool {
+    for y in [0.9f32, 1.5f32, 0.4f32] { let hit = ray(w.phys, w.hero.p.add(v3(0.0, y, 0.0)), d, 0.8, RAY_NO_GROUND, 0); if hit.kind == HIT_SOLID && hit.tag & TAG_LADDER != 0 && hit.n.dot(d) < -0.4 && w.hero.bulk < 1.1 { let s = w.phys.solids[hit.id.to_u64()]; let at = v3(s.c.x, w.hero.p.y, s.c.z).mad(hit.n, 0.44); w.hero.p = at; w.hero.n = hit.n; w.hero.v = V3 {}; w.hero.top = at.y; w.hero.walls = 0; w.hero.spin = 0.0; w.hero.spin_v = 0.0; go(mut w.hero, H_CLIMB); trick(mut w, MV_LADDER_CLIMB); return true } }
+    false
+}
+/// Walking into a ladder should just work.
+pub fn ladder_check(mut w: World, wish: V3) { if w.hero.state == H_GROUND && wish.len() > 0.5 && w.hero.lock <= 0.0 { let _ = ladder_grab(mut w, wish.unit()) } }
+priv fn throw_line(mut w: World) {
+    let far = 17.0 + up(w, U_GRAPPLE); let c = w.hero.p.add(v3(0.0, 1.5, 0.0)); let l = w.cam.look; let best_t = Hit {}; let bd = l
+    for k in 0..7u32 { let j = k.to_f32(); let d = l.add(v3(0.0, j * 0.09, 0.0)).unit(); let hit = ray(w.phys, c, d, far, RAY_NO_GROUND, 0); if hit.kind == HIT_SOLID && hit.t > 3.0 { best_t = hit; bd = d; break } }
+    if best_t.kind == HIT_NONE { sfx(mut w, X_WHOOSH, c, 0.4, 1.8); w.hero.rope = c.mad(l, far); w.hero.rope_t = 0.5; return }
+    w.hero.rope = c.mad(bd, best_t.t); w.hero.line = fmax(3.0, best_t.t * 0.86); w.hero.rope_t = 1.0; if w.hero.state == H_GROUND { w.hero.v.y = 5.0; w.hero.p.y = w.hero.p.y + 0.1 }; go(mut w.hero, H_SWING); w.hero.spin = 0.0; w.hero.spin_v = 0.0; w.hero.walls = 0
+    trick(mut w, MV_ROPE_SWING); bump(mut w, S_GRAPPLES, 1.0); sfx(mut w, X_ROPE, c, 0.8, 1.0)
+}
+priv fn release(mut w: World) { w.hero.v = w.hero.v.mul(1.12).add(v3(0.0, 3.2, 0.0)); go(mut w.hero, H_AIR); w.hero.air = 0.1; w.hero.top = w.hero.p.y; trick(mut w, MV_GRAPPLE_LAUNCH); sfx(mut w, X_WHOOSH, w.hero.p, 0.6, 1.0) }
+/// Ragdoll time. The body is a physics object until it calms down or the player saves it.
+priv fn limp(mut w: World, wish: V3, dt: f32) {
+    let b = w.phys.bodies[HERO_BODY]; w.hero.p = b.p.sub(v3(0.0, 0.55, 0.0)); w.hero.v = b.v; w.hero.yaw = w.hero.yaw + b.w.y * dt
+    if b.hit > 3.0 && w.tick % 6 == 0 { sfx(mut w, X_THUD, b.p, sat(b.hit * 0.08), 0.8 + rnd(w.tick, 1) * 0.4); let p = b.p; burst(mut w, p, 5, 2.0, 0.5, 0.15, hex(15245982), 0) }
+    if wish.len2() > 0.1 { w.phys.bodies[HERO_BODY].v = b.v.mad(wish, 3.0 * dt) }
+    let low = ray(w.phys, b.p, v3(0.0, -1.0, 0.0), 0.8, 0, 0); let sp = b.v.len()
+    let ask = w.input.press & (B_JUMP | B_CROUCH) != 0; let calm = sp < 1.6 && low.kind != HIT_NONE
+    if (calm && w.hero.t > 0.7 / boost(w, U_STEADY)) || (ask && w.hero.t > 0.35) || (b.p.z > QUAY && b.p.y < WATER) || w.hero.t > 6.0 {
+        let airy = low.kind == HIT_NONE; let y = if airy { b.p.y - 0.6 } else { b.p.y - low.t }; w.phys.bodies[HERO_BODY].live = 0; w.hero.p = v3(b.p.x, y, b.p.z); w.hero.v = b.v.mul(0.8)
+        if airy { go(mut w.hero, H_AIR); w.hero.top = y; w.hero.air = 0.1; w.hero.v.y = fmax(w.hero.v.y, 2.5) } else { w.hero.v.y = 0.0; go(mut w.hero, H_GROUND); w.hero.coyote = 0.2 }
+        if ask { trick(mut w, MV_RAGDOLL_RECOVERY); bump(mut w, S_RECOVERIES, 1.0) }; w.hero.squash = 0.6
+        // Never resurface inside something.
+        for _k in 0..4u64 { let hit = Hit {}; let o = push_out(w.phys, w.hero.p.add(v3(0.0, 0.8, 0.0)), 0.32, mut hit); w.hero.p = w.hero.p.add(o) }
+    }
+}

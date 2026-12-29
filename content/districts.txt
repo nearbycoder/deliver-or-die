@@ -1,0 +1,11 @@
+# name | motto
+Downtown | Elevators, egos, excellent rooftops.
+Suburbia | Every lawn is a story. Every trampoline is a runway.
+Industrial Zone | If it moves, it's a conveyor. If it doesn't, it's Gus.
+University | A degree in jumping off things.
+Entertainment District | The doughnut on the roof is structural.
+Luxury District | Mind the art. Everything is the art.
+Harbor | Containers, cranes and one very opinionated seagull.
+Mountain Heights | Up. And then, unfortunately, more up.
+The Underline | Seven metres down, twice as alive.
+The Outskirts | The last mile, but all of the miles.

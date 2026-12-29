@@ -1,0 +1,153 @@
+# name | mesh | colour a | colour b | scale | kg | fragility 0-1 | flags | base pay
+# flags: L liquid, H hot, C cold, U keep upright, W top heavy, A alive, B bouncy, V floats, G changes weight,
+#        R round, N noisy, E escapes, Z slippery, S comes as a stack, D doubles in value if perfect
+Mystery Parcel | carton | d9a066 | c98a4b | 1 | 3 | .2 | | 14
+Flat-Pack Regret | carton | c8a27c | b08555 | 1.35 | 9 | .15 | | 18
+Suspiciously Light Box | carton | e8c48f | d9a066 | 1.1 | .8 | .2 | | 15
+Suspiciously Heavy Box | carton | b98352 | 8a5a36 | .8 | 24 | .1 | | 24
+Box of Smaller Boxes | carton | e0b27a | b98352 | 1.5 | 5 | .1 | S | 26
+Definitely Not Bees | carton | ffd34d | 3a2f1e | 1 | 4 | .4 | NA | 34
+Return Labelled "NO" | carton | c98a4b | d0453e | .9 | 3 | .2 | | 16
+Urgent Paperclips | carton | b7c7d6 | 8b98a8 | .6 | 6 | .05 | | 13
+Bulk Googly Eyes | carton | ffffff | 222222 | .8 | 2 | .1 | | 17
+Emergency Confetti | gift | ff5fa2 | ffd34d | .9 | 1 | .2 | | 20
+Lunch for One | grocery | 7ec850 | c98a4b | 1 | 3 | .35 | U | 16
+Lunch for One Hundred | grocery | f2a33a | c98a4b | 1.7 | 16 | .3 | US | 58
+Margherita, Extra Nervous | pizza | d0453e | ffffff | 1 | .9 | .3 | HUZ | 18
+Five Pizzas, One Napkin | pizza | 3a9d5d | ffffff | 1 | .9 | .3 | HUS | 46
+The Colossus Pizza | pizza | ff7a2f | ffffff | 2.8 | 14 | .3 | HU | 120
+Flat White | coffee | 8a5a3b | f5efe6 | 1 | .4 | .5 | LHU | 15
+Quad Espresso of Doom | coffee | 2b1d14 | d0453e | 1.1 | .5 | .5 | LHU | 24
+Office Coffee Run | coffee | 3a9d5d | f5efe6 | 1 | .4 | .5 | LHUS | 52
+Bucket-Size Latte | coffee | d9a066 | ffffff | 2.6 | 9 | .45 | LHU | 48
+Burger, Structurally Unsound | burger | e8a23c | 7ec850 | 1 | 1 | .4 | HU | 22
+Party Burger | burger | e8a23c | 7ec850 | 2.4 | 11 | .35 | HU | 64
+Doughnut of Unusual Size | donut | ff8fc0 | e0b27a | 1 | 5 | .3 | R | 40
+Parade Doughnut | donut | 8fd3ff | e0b27a | 1.7 | 18 | .3 | R | 95
+Birthday Cake | cake | ff8fc0 | fff3dc | 1 | 2 | .75 | U | 48
+Apology Cake | cake | fff3dc | 7a4a2b | 1 | 2 | .75 | UD | 60
+Three-Tier Wedding Cake | wedding_cake | ffffff | ffc4dd | 1 | 7 | .85 | UW | 150
+Seven-Figure Wedding Cake | wedding_cake | fff8e6 | f2c14e | 1.7 | 22 | .9 | UW | 420
+Eggs, Free Range | egg_tray | f2dfc0 | c9b08a | 1 | 1.5 | .9 | US | 44
+One (1) Dozen Dozen Eggs | egg_tray | f2dfc0 | 9db4c0 | 1.8 | 12 | .9 | US | 130
+Dragon Egg (Prop) | egg_tray | 58d6a9 | 7a4a8a | 1.3 | 9 | .8 | UH | 160
+Goldfish Named Steve | tank_frame | 4fb7e8 | 2f3e4e | 1 | 9 | .7 | LU | 66
+Forty-Gallon Reef | tank_frame | 2fc6b0 | 1e2a38 | 1.9 | 46 | .75 | LU | 240
+Rare Carp, Judgemental | tank_frame | ff8a3c | 3a2f1e | 1.4 | 20 | .7 | LUA | 150
+Inflatable Fish | fish | ff8a3c | ffd34d | 1 | 1.2 | .1 | B | 28
+Award-Winning Haddock | fish | 8fb8d6 | e6eef5 | 1.3 | 7 | .25 | CZ | 44
+Television, Smart | television | 20242c | 4a5568 | 1 | 9 | .75 | | 90
+Television, Smug | television | 14161c | 8fd3ff | 1.6 | 24 | .8 | | 210
+Television, Retired | retro_tv | e07a3f | f4e1c1 | 1 | 13 | .5 | | 62
+Wall of Screens | retro_tv | 5a7d9a | f4e1c1 | 1 | 11 | .6 | S | 190
+Ming-ish Vase | vase | 3f7fd0 | ffffff | 1 | 3 | .95 | U | 110
+Actually Ming Vase | vase | 2f5fb0 | fdfbf2 | 1.3 | 5 | 1 | UD | 520
+Urn, Do Not Ask | vase | 3a3a44 | d9b44a | .9 | 4 | .8 | U | 95
+Bust of the Founder | bust | e9e4d8 | 9aa0a8 | 1 | 16 | .5 | W | 88
+Bust of the Other Founder | bust | c9a26b | 6a4b2a | 1.2 | 22 | .5 | WE | 130
+Marble Self-Portrait | bust | ffffff | d9dde3 | 1.8 | 60 | .55 | W | 260
+Mattress, Rolled Badly | mattress | f4f1ea | 8fb8e8 | 1 | 14 | .05 | B | 60
+King-Size Mattress | mattress | ffe9c9 | c57b57 | 1.35 | 24 | .05 | B | 98
+Fridge, Fully Stocked | fridge | e8eef2 | 9aa8b4 | 1 | 48 | .35 | UW | 150
+Retro Fridge | fridge | 6fd3c0 | f5f5f5 | 1 | 42 | .4 | UW | 170
+Vending Machine of Secrets | fridge | d0453e | ffffff | 1.15 | 70 | .35 | WN | 260
+Sofa, Three Seats | sofa | e2604f | 7a4a2b | 1 | 34 | .15 | | 120
+Sofa, Emotional Support | sofa | 6b8fd6 | 3e2a1a | 1 | 32 | .15 | A | 165
+Loveseat, Recently Single | sofa | b56bd0 | 3e2a1a | .75 | 20 | .15 | | 88
+Upright Piano | piano | 2a1a12 | 8a5a3b | 1 | 74 | .55 | NW | 320
+Piano, White, Haunted | piano | f5f2ea | c9b08a | 1 | 74 | .55 | NEW | 440
+Toy Piano | piano | d0453e | ffd34d | .42 | 5 | .4 | N | 55
+Guitar With Feelings | guitar | c9682e | 3a2317 | 1 | 2.6 | .6 | N | 58
+Double Bass-ically Huge | guitar | 8a4a22 | 1e120b | 1.9 | 14 | .6 | N | 135
+Tuba | tuba | e8b23a | b9812a | 1 | 7 | .35 | N | 70
+Parade Sousaphone | tuba | f0d27a | d0453e | 1.5 | 13 | .35 | N | 120
+Thirty Balloons | balloons | ff4f6d | ffd34d | 1 | .3 | .55 | V | 48
+Escape-Prone Balloons | balloons | 7a5cff | 4fe0c0 | 1.4 | .5 | .55 | VE | 92
+Corporate Balloons | balloons | 2f6fb0 | ffffff | 1.2 | .4 | .55 | V | 70
+Robot Dog, Good Boy | robodog | f2c14e | 2f3640 | 1 | 9 | .3 | AN | 140
+Robot Dog, Bad Boy | robodog | d0453e | 1e2228 | 1.1 | 11 | .3 | AEN | 210
+Robot Dog, Prototype | robodog | c9d3dc | 4fe0c0 | .8 | 6 | .5 | AE | 190
+Animatronic Dinosaur | dinosaur | 58b368 | f4d35e | 1 | 19 | .35 | AN | 260
+Dinosaur, Senior Management | dinosaur | 8a63c9 | f4d35e | 1.5 | 44 | .35 | ANW | 420
+Dinosaur, Party Size | dinosaur | ff7a59 | fff3dc | .6 | 5 | .35 | AB | 120
+Crate of Fragile Things | crate | c9955a | 8a5a36 | 1 | 14 | .7 | | 78
+Crate of Robust Things | crate | a97b45 | 6a4b2a | 1.1 | 26 | .05 | | 52
+Crate That Hums | crate | c9955a | 4fe0c0 | 1 | 15 | .4 | NG | 130
+Museum Loan, Insured | crate | 8a5a36 | d9b44a | 1.5 | 40 | .9 | D | 480
+Barrel of Pickles | barrel | 5f8f3a | 8a8f98 | 1 | 24 | .2 | RL | 72
+Barrel of Laughs | barrel | ff5fa2 | ffd34d | 1 | 16 | .2 | RB | 88
+Barrel of Something | barrel | 5a6b78 | d0453e | 1 | 30 | .3 | RLG | 130
+Garden Shed | shed | c57b57 | f4f1ea | .8 | 58 | .3 | | 230
+Tiny House, Technically | shed | 8fb8e8 | ffffff | 1.05 | 92 | .35 | W | 400
+Outhouse of Distinction | shed | 7a8f5a | f4d35e | .6 | 38 | .25 | WN | 170
+Melting Ice Swan | ice_swan | cfeeff | ffffff | 1 | 13 | .7 | CUZ | 190
+Ice Swan, Wedding Grade | ice_swan | e6f7ff | ffffff | 1.6 | 34 | .75 | CUZ | 390
+Ice Boss | bust | bfe8ff | ffffff | 1.3 | 26 | .6 | CWZ | 240
+Mascot Head & Body | mascot | ff8a3c | fff3dc | 1 | 12 | .15 | B | 95
+Mascot, Off Duty | mascot | 6fd3c0 | fff3dc | 1 | 12 | .15 | BE | 130
+Floor Lamp, Leaning | lamp | f4d35e | 3a3a44 | 1 | 4 | .7 | W | 58
+Lamp From a Movie | lamp | d0453e | d9b44a | 1.1 | 5 | .8 | WD | 150
+House Plant, Dramatic | pot_plant | 4caf6a | d98a5a | 1 | 5 | .5 | U | 40
+House Plant, Larger Than House | pot_plant | 3a9d5d | e8e2d4 | 2 | 22 | .5 | UW | 130
+Cactus, Hug-Averse | cactus | 5fb36a | d98a5a | 1 | 6 | .3 | U | 44
+Prize Cactus | cactus | 8fcf5a | 4f7fd0 | 1.8 | 21 | .35 | UW | 120
+Chandelier | chandelier | f2d27a | ffffff | 1 | 9 | .95 | | 230
+Ballroom Chandelier | chandelier | ffe9a8 | cfeeff | 1.9 | 30 | 1 | D | 640
+Suitcase, Ticking (Clock) | suitcase | 7a4a2b | d9b44a | 1 | 9 | .3 | N | 76
+Suitcase, Lost Since 1987 | suitcase | 3f7f8f | f4d35e | 1.1 | 13 | .2 | | 60
+Luggage for a Weekend | suitcase | ff5fa2 | 222222 | 1 | 12 | .2 | S | 110
+Love Letter | envelope | ffd9e6 | d0453e | 1 | .1 | .1 | | 18
+Legal Threat | envelope | f5f5f0 | 2f3640 | 1.3 | .2 | .1 | | 26
+Invitation, Gold Leaf | envelope | fff3c9 | d9b44a | 1.2 | .1 | .2 | D | 60
+Very Important Postcard | envelope | 8fd3ff | ffffff | .8 | .1 | .1 | | 15
+Birthday Present | gift | 4f8ff0 | ffd34d | 1 | 3 | .4 | | 32
+Gift From a Rival | gift | 222222 | d0453e | 1 | 4 | .3 | NG | 90
+Enormous Present | gift | d0453e | 58d68d | 2.3 | 26 | .35 | | 150
+Pyramid of Presents | gift | 58d68d | ff5fa2 | .8 | 2 | .35 | S | 130
+Toaster, Sentient | toaster | d3dae0 | 222222 | 1 | 2.4 | .35 | AN | 50
+Toaster, Industrial | toaster | ffb03a | 4a4f58 | 2.2 | 20 | .25 | H | 92
+Garden Gnome | gnome | d0453e | 3f7fd0 | 1 | 4 | .6 | | 34
+Gnome, Escaped | gnome | 58b368 | f4d35e | 1 | 4 | .5 | AE | 86
+Gnome Regiment | gnome | 3f7fd0 | d0453e | 1 | 4 | .6 | S | 150
+Bouncy Ball | ball | ff4f6d | ffd34d | .7 | 1.4 | .05 | RB | 36
+Giant Beach Ball | ball | ffd34d | 4f8ff0 | 1.8 | 3 | .1 | RB | 80
+Bowling Ball, Personal | ball | 2a2f5a | 8a63c9 | .5 | 9 | .1 | R | 42
+Unlicensed Moon | ball | e8e4d8 | b8b4a8 | 2.6 | 30 | .25 | RG | 260
+Disco Ball | disco | dfe8f0 | ffffff | 1 | 7 | .8 | R | 140
+Stadium Disco Ball | disco | ffd9f2 | ffffff | 2.1 | 28 | .8 | R | 380
+Teddy Bear | teddy | c98a5a | f0d0a0 | 1 | 1.2 | .05 | B | 30
+Teddy, Life-Size | teddy | 8a5a3b | f0d0a0 | 3 | 11 | .05 | B | 100
+Surfboard | surfboard | 4fe0c0 | ffffff | 1 | 4 | .4 | | 54
+Longboard, Very | surfboard | ff8a3c | fff3dc | 1.4 | 8 | .4 | | 86
+Clawfoot Bathtub | bathtub | fdfbf6 | d9b44a | 1 | 44 | .3 | | 150
+Bathtub, Pre-Filled | bathtub | bfe8ff | d9b44a | 1 | 70 | .3 | LU | 320
+Toilet, Heated | toilet | ffffff | 8fd3ff | 1 | 21 | .55 | | 96
+Throne (Toilet, Gold) | toilet | f2c94c | fff3c9 | 1.1 | 40 | .5 | D | 420
+Trophy, Second Place | trophy | c9d3dc | 6a4b2a | 1 | 3 | .4 | | 46
+Trophy, First Place | trophy | f2c14e | 6a4b2a | 1.5 | 9 | .4 | D | 140
+Trophy, Participation | trophy | d98a5a | 6a4b2a | 3 | 38 | .35 | W | 180
+Anvil | anvil | 3a4048 | 5a626c | 1 | 80 | 0 | | 130
+Anvil, Balsa | anvil | d9b98a | c9a26b | 1 | 1 | .6 | | 60
+Medical Skeleton | skeleton | f4efe2 | 3a3a44 | 1 | 6 | .6 | W | 84
+Skeleton, Dancing | skeleton | bff5c8 | 3a3a44 | 1.1 | 7 | .5 | ANW | 160
+Oat Milk Canister | canister | f0e4cf | 3a9d5d | 1 | 18 | .2 | L | 54
+Rocket Fuel (Decaf) | canister | d0453e | f4d35e | 1.2 | 22 | .55 | LN | 220
+Glowing Orb | orb | 8a63ff | d9b44a | 1 | 5 | .7 | G | 200
+Fortune Teller's Orb | orb | 4fe0c0 | d9b44a | 1.2 | 8 | .75 | GE | 260
+The Orb. Just "The Orb." | orb | ff4f9a | f2c14e | 2 | 24 | .8 | GN | 540
+Dining Chair | chair | c98a4b | d0453e | 1 | 5 | .3 | | 34
+Dining Chairs, Set | chair | 5a7d9a | f4f1ea | 1 | 5 | .3 | S | 140
+Throne, Folding | chair | f2c14e | 8a2f4a | 1.6 | 16 | .35 | W | 160
+Lawn Flamingo | flamingo | ff7ab0 | ffb8d6 | 1 | 1.5 | .3 | W | 34
+Flamingo, Executive | flamingo | f2c14e | ffe9a8 | 2 | 12 | .35 | W | 150
+Bouquet | bouquet | ff5f8f | ffd34d | 1 | .7 | .6 | | 36
+Bouquet of Regret | bouquet | 8a63c9 | c9b8e8 | 1.4 | 1.2 | .6 | D | 78
+Bridal Bouquet | bouquet | ffffff | ffd9e6 | 1.2 | .9 | .75 | D | 120
+Quantum Parcel | carton | 6f5cff | 4fe0c0 | 1 | 6 | .3 | GE | 240
+Parcel Containing Weather | carton | 8fb8d6 | ffffff | 1.2 | 5 | .4 | VN | 210
+Ferret Transport Box | carton | c9a26b | 6a4b2a | .9 | 4 | .4 | AEN | 130
+Perpetual Motion Box | carton | 4a5568 | f2c14e | 1 | 9 | .3 | ABG | 280
+Self-Delivering Parcel | carton | 58d68d | ffffff | .9 | 5 | .2 | AE | 170
+Soup, Unlidded | canister | e8793a | ffffff | .9 | 8 | .4 | LHU | 160
+Aquarium Castle | tank_frame | 9a7fd6 | 2f3640 | 1.2 | 15 | .8 | LU | 140
+Festival Trophy Cake | wedding_cake | 6fd3c0 | ffd34d | 1.35 | 14 | .85 | UW | 300

@@ -1,0 +1,479 @@
+/// Brindle Bay, generated once from a seed: buildings, solids, street furniture,
+/// delivery stops, lifts and everything a courier might climb, bounce on or knock over.
+namespace dod
+
+@repr(C) @derive(Copy)
+pub struct Inst { pub m: [f32; 12] = [0.0; 12], pub a: u32 = 0, pub b: u32 = 0, pub kind: u32 = 0, pub p0: f32 = 0.0, pub p1: f32 = 0.0, pub p2: f32 = 0.0, pub p3: f32 = 0.0, pub pad: u32 = 0 }
+pub const STATICS: u64 = 46000
+pub const STOPS: u64 = 1100
+@repr(C) @derive(Copy)
+pub struct Stop { pub p: V3 = V3 {}, pub yaw: f32 = 0.0, pub kind: u32 = 0, pub zone: u32 = 0, pub seed: u32 = 0 }
+pub const S_DOOR: u32 = 0
+pub const S_ROOF: u32 = 1
+pub const S_YARD: u32 = 2
+pub const S_DOCK: u32 = 3
+pub const S_CABIN: u32 = 4
+pub const S_STALL: u32 = 5
+pub const S_SHOP: u32 = 6
+pub const S_TOWER: u32 = 7
+/// Something light enough to send flying.
+@repr(C) @derive(Copy)
+pub struct Loose { pub p: V3 = V3 {}, pub yaw: f32 = 0.0, pub mesh: u32 = 0, pub a: u32 = 0, pub b: u32 = 0, pub mass: f32 = 0.0, pub body: u32 = 0, pub s: f32 = 1.0 }
+pub const LOOSE: u64 = 1500
+@repr(C) @derive(Copy)
+pub struct Lift { pub p: V3 = V3 {}, pub q: V3 = V3 {}, pub h: V3 = V3 {}, pub period: f32 = 0.0, pub phase: f32 = 0.0, pub kind: u32 = 0 }
+pub const LIFTS: u64 = 60
+
+@repr(C)
+pub struct City {
+    pub inst: [Inst; 46000]
+    pub stops: [Stop; 1100]
+    pub loose: [Loose; 1500]
+    pub lifts: [Lift; 60]
+    pub ninst: u64
+    pub nstop: u64
+    pub nloose: u64
+    pub nlift: u64
+    pub hq: V3
+}
+
+pub const MAT_STD: u32 = 0
+pub const MAT_FACADE: u32 = 1
+pub const MAT_SIGN: u32 = 2
+pub const MAT_LEAF: u32 = 3
+pub const MAT_LIQUID: u32 = 4
+pub const MAT_GLOW: u32 = 5
+pub const MAT_WATER: u32 = 6
+pub const MAT_CLOTH: u32 = 7
+pub const MAT_PARCEL: u32 = 8
+pub const MAT_HOLO: u32 = 9
+pub const MAT_ROOF: u32 = 10
+pub const MAT_BRICK: u32 = 11
+pub const MAT_PLANK: u32 = 12
+pub const MAT_ICE: u32 = 13
+pub const MAT_SMOKE: u32 = 14
+
+pub fn inst_m(mesh: u32, mat: u32, p: V3, m: M3, s: V3, a: u32, b: u32) -> Inst {
+    Inst { m: [m.a.x * s.x, m.b.x * s.y, m.c.x * s.z, p.x, m.a.y * s.x, m.b.y * s.y, m.c.y * s.z, p.y, m.a.z * s.x, m.b.z * s.y, m.c.z * s.z, p.z], a: a, b: b, kind: mesh | (mat << 16) }
+}
+const ONE: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }
+priv const WALLS: [u32; 22] = [15979204, 15245982, 14194768, 16113331, 12435162, 9417407, 15788258, 13923930, 7842492, 16761204, 16242130, 11912667, 15307620, 14737632, 13415074, 8893110, 15522990, 12101838, 16764842, 10998476, 15906969, 13160396]
+priv const TRIMS: [u32; 10] = [16774630, 4010855, 6240587, 16312018, 2976335, 9068111, 16117737, 5131854, 12734544, 3365992]
+priv const POPS: [u32; 12] = [16731469, 16757504, 48585, 2003199, 8069026, 16740276, 1158528, 15022389, 16765184, 38281, 14886454, 6732650]
+priv const GREENS: [u32; 8] = [6991450, 8898370, 5148239, 10275941, 7447649, 4884305, 9489729, 6466638]
+priv fn wall_c(s: u32) -> u32 { hex(WALLS[pick(s, 11, 22).to_u64()]) }
+priv fn trim_c(s: u32) -> u32 { hex(TRIMS[pick(s, 12, 10).to_u64()]) }
+pub fn pop_c(s: u32) -> u32 { hex(POPS[pick(s, 13, 12).to_u64()]) }
+priv fn green_c(s: u32) -> u32 { hex(GREENS[pick(s, 14, 8).to_u64()]) }
+
+priv fn add(mut c: City, i: Inst) { if c.ninst < STATICS { c.inst[c.ninst] = i; c.ninst = c.ninst + 1 } }
+pub fn put(mut c: City, mesh: u32, p: V3, yaw: f32, s: V3, a: u32, b: u32, mat: u32 = 0) { add(mut c, inst_m(mesh, mat, p, q_yaw(yaw).m3(), s, a, b)) }
+priv fn tune(mut c: City, p0: f32, p1: f32, p2: f32, p3: f32) { if c.ninst > 0 { let k = c.ninst - 1; c.inst[k].p0 = p0; c.inst[k].p1 = p1; c.inst[k].p2 = p2; c.inst[k].p3 = p3 } }
+pub fn wall(mut p: Phys, c: V3, h: V3, yaw: f32, tag: u32 = 0) { if p.nsolid < SOLIDS { p.solids[p.nsolid] = Solid { c: c, h: h, m: q_yaw(yaw).m3(), tag: tag }; p.nsolid = p.nsolid + 1 } }
+priv fn tilt(mut p: Phys, c: V3, h: V3, q: Q, tag: u32 = 0) { if p.nsolid < SOLIDS { p.solids[p.nsolid] = Solid { c: c, h: h, m: q.m3(), tag: tag }; p.nsolid = p.nsolid + 1 } }
+/// Solid coloured box standing on `base`.
+priv fn block(mut c: City, mut p: Phys, base: V3, size: V3, yaw: f32, a: u32, b: u32, mat: u32 = 0, tag: u32 = 0) {
+    let mid = v3(base.x, base.y + size.y * 0.5, base.z)
+    put(mut c, M_U_BOX, mid, yaw, size, a, b, mat); wall(mut p, mid, size.mul(0.5), yaw, tag)
+}
+/// Furniture: mesh plus a box solid from its bounds.
+priv fn prop(mut c: City, mut p: Phys, mesh: u32, at: V3, yaw: f32, a: u32, b: u32, s: f32 = 1.0, tag: u32 = 0) {
+    put(mut c, mesh, at, yaw, v3(s, s, s), a, b)
+    let k = mesh.to_u64() * 3; let mid = v3(MESH_MID[k], MESH_MID[k + 1], MESH_MID[k + 2]).mul(s); let h = v3(MESH_HALF[k], MESH_HALF[k + 1], MESH_HALF[k + 2]).mul(s)
+    wall(mut p, at.add(q_yaw(yaw).rot(mid)), h, yaw, tag)
+}
+priv fn deco(mut c: City, mesh: u32, at: V3, yaw: f32, a: u32, b: u32, s: f32 = 1.0) { put(mut c, mesh, at, yaw, v3(s, s, s), a, b) }
+priv fn stop(mut c: City, at: V3, yaw: f32, kind: u32, zone: u32, seed: u32) { if c.nstop < STOPS { c.stops[c.nstop] = Stop { p: at, yaw: yaw, kind: kind, zone: zone, seed: seed }; c.nstop = c.nstop + 1 } }
+priv fn loose(mut c: City, mesh: u32, at: V3, yaw: f32, a: u32, b: u32, mass: f32, s: f32 = 1.0) { if c.nloose < LOOSE { c.loose[c.nloose] = Loose { p: at, yaw: yaw, mesh: mesh, a: a, b: b, mass: mass, s: s }; c.nloose = c.nloose + 1 } }
+priv fn lift(mut c: City, a: V3, b: V3, h: V3, period: f32, phase: f32, kind: u32) { if c.nlift < LIFTS { c.lifts[c.nlift] = Lift { p: a, q: b, h: h, period: period, phase: phase, kind: kind }; c.nlift = c.nlift + 1 } }
+priv fn tree(mut c: City, mut p: Phys, at: V3, seed: u32, s: f32 = 1.0) {
+    let k = pick(seed, 20, 10); let g = green_c(seed); let blossom = k == 9
+    let a = if blossom { hex(16758478) } else { g }; let b = if blossom { hex(16764370) } else { green_c(seed + 3) }
+    let sc = s * (0.85 + 0.4 * rnd(seed, 21))
+    put(mut c, if k < 5 { M_TREE_A } else { M_TREE_B }, at, rnd(seed, 22) * 6.28, v3(sc, sc, sc), a, b, MAT_LEAF)
+    wall(mut p, at.add(v3(0.0, 1.4 * sc, 0.0)), v3(0.14, 1.4 * sc, 0.14), 0.0, TAG_NOCLIMB | TAG_THIN)
+}
+priv fn plant(mut c: City, mesh: u32, at: V3, seed: u32, s: f32) { put(mut c, mesh, at, rnd(seed, 23) * 6.28, v3(s, s, s), green_c(seed), green_c(seed + 5), MAT_LEAF) }
+
+/// Ladder up a wall. `n` faces away from the wall.
+priv fn climbable(mut c: City, mut p: Phys, at: V3, yaw: f32, h: f32, pipe: bool, col: u32) {
+    let n = ((h + 0.6) / 3.0).ceil().to_u64()
+    for i in 0..n { let s = (h + 0.6) / (n.to_f32() * 3.0); put(mut c, if pipe { M_DRAINPIPE } else { M_LADDER }, at.add(v3(0.0, 3.0 * s * i.to_f32(), 0.0)), yaw, v3(1.0, s, 1.0), col, col) }
+    wall(mut p, at.add(v3(0.0, h * 0.5 + 0.3, 0.0)).mad(dir(yaw), 0.12), v3(0.26, h * 0.5 + 0.3, 0.09), yaw, TAG_LADDER | TAG_THIN)
+}
+/// Low wall round a roof. Something to vault, something for a parcel to stop against.
+priv fn parapet(mut c: City, mut p: Phys, m: V3, hx: f32, hz: f32, a: u32) {
+    for s in 0..4u64 { let yaw = s.to_f32() * 1.5707963; let l = if s % 2 == 0 { hx } else { hz }; let d = if s % 2 == 0 { hz } else { hx }; block(mut c, mut p, m.mad(dir(yaw), d - 0.15), v3(l * 2.0, 0.55, 0.3), yaw, a, a) }
+}
+priv fn roof_junk(mut c: City, mut p: Phys, m: V3, hx: f32, hz: f32, seed: u32) {
+    for i in 0..5u32 {
+        let k = pick(seed, i + 40, 9); let at = m.add(v3((rnd(seed, i + 50) * 2.0 - 1.0) * (hx - 2.4), 0.0, (rnd(seed, i + 60) * 2.0 - 1.0) * (hz - 2.4))); let yaw = pick(seed, i + 70, 4).to_f32() * 1.5707963
+        if k < 3 { prop(mut c, mut p, M_AIRCON, at, yaw, hex(14212825), 0) } else if k == 3 { prop(mut c, mut p, M_WATER_TOWER, at, 0.0, hex(11956053), hex(6045747)) } else if k == 4 { deco(mut c, M_ANTENNA, at, 0.0, 0, 0) } else if k < 7 { prop(mut c, mut p, M_ROOF_VENT, at, 0.0, 0, 0) } else if k == 7 { prop(mut c, mut p, M_STAIR_HUT, at, yaw, wall_c(seed + i), trim_c(seed + i)) } else { prop(mut c, mut p, M_PLANTER, at, yaw, pop_c(seed), hex(10377018)) }
+    }
+}
+/// One street face of a commercial building: shop bays, awnings, signs, a stop at a door.
+priv fn shops(mut c: City, mut p: Phys, m: V3, half: f32, side: u64, seed: u32, zone: u32, body: u32) {
+    let yaw = side.to_f32() * 1.5707963; let d = dir(yaw); let r = right_of(yaw)
+    let n = (half * 2.0 / 4.2).to_u64(); let start = 0.0 - (n.to_f32() - 1.0) * 2.1
+    let i: u64 = 0
+    while i < n {
+        let span: u64 = if i + 2 <= n { 2 } else { 1 }; let s = seed * 31 + side.to_u32() * 7 + i.to_u32(); let a = pop_c(s); let b = trim_c(s + 1); let shop = pick(s, 3, 48)
+        for k in 0..span {
+            let u = start + (i + k).to_f32() * 4.2; let at = m.mad(d, half).mad(r, u)
+            put(mut c, M_SHOPFRONT, at, yaw, v3(1.05, 1.0, 1.0), a, b)
+            if pick(s, 4, 3) != 0 {
+                let aw = at.add(v3(0.0, 2.98, 0.0)); put(mut c, M_AWNING, aw, yaw, v3(1.05, 1.0, 1.0), pop_c(s + 2), 0)
+                tilt(mut p, aw.mad(d, 0.68).add(v3(0.0, -0.24, 0.0)), v3(2.05, 0.05, 0.72), q_yaw(yaw).mul(q_pitch(-0.33)), TAG_BOUNCE | TAG_NOCLIMB)
+            }
+        }
+        let mid = m.mad(d, half + 0.27).mad(r, start + i.to_f32() * 4.2 + (span.to_f32() - 1.0) * 2.1)
+        put(mut c, M_U_BOX, mid.add(v3(0.0, 3.2, 0.0)), yaw, v3(3.4 * span.to_f32() * 0.92, 0.62, 0.06), a, b, MAT_SIGN); tune(mut c, shop.to_f32(), 1.0, 0.0, 0.0)
+        if i % 4 == 0 { stop(mut c, m.mad(d, half + 1.6).mad(r, start + i.to_f32() * 4.2 + 1.17), yaw, S_SHOP, zone, shop) }
+        i = i + span
+    }
+    put(mut c, M_CORNICE, m.mad(d, half).add(v3(0.0, 4.1, 0.0)), yaw, v3(half * 2.0 + 0.5, 0.8, 1.0), body, body)
+}
+/// Windowed volume. `style` picks the façade grammar in the shader.
+priv fn mass(mut c: City, mut p: Phys, base: V3, size: V3, yaw: f32, a: u32, b: u32, style: f32, seed: u32, skip: f32) { block(mut c, mut p, base, size, yaw, a, b, MAT_FACADE); tune(mut c, style, rnd(seed, 80), skip, size.y) }
+
+priv fn lot_downtown(mut c: City, mut p: Phys, m: V3, half: f32, sx: f32, sz: f32, seed: u32, zone: u32) {
+    let tall = zone == D_DOWNTOWN; let body = wall_c(seed); let trim = trim_c(seed)
+    let ph = 4.6 + 3.4 * pick(seed, 90, 3).to_f32()
+    mass(mut c, mut p, m, v3(half * 2.0, ph, half * 2.0), 0.0, body, trim, pick(seed, 91, 4).to_f32(), seed, 4.4)
+    let top = m.add(v3(0.0, ph, 0.0))
+    for s in 0..4u64 {
+        let yaw = s.to_f32() * 1.5707963; let d = dir(yaw)
+        if d.x * sx > 0.5 || d.z * sz > 0.5 { shops(mut c, mut p, m, half, s, seed, zone, trim) }
+        put(mut c, M_CORNICE, m.mad(d, half).add(v3(0.0, ph - 0.30, 0.0)), yaw, v3(half * 2.0 + 0.6, 1.0, 1.0), trim, trim)
+    }
+    parapet(mut c, mut p, top, half, half, body)
+    // Alley sides get the climbing kit: ladder, pipe, skip and a first step.
+    let yx: f32 = if sx > 0.0 { 1.5707963 } else { -1.5707963 }; let ax = dir(yx)
+    climbable(mut c, mut p, m.mad(ax, half).add(v3(0.0, 0.15, half * 0.5 * sz)), yx, ph + 0.55, false, hex(3820364))
+    let yz: f32 = if sz > 0.0 { 0.0 } else { 3.1415927 }; let az = dir(yz)
+    climbable(mut c, mut p, m.mad(az, half).add(v3(half * 0.4 * sx, 0.15, 0.0)), yz, ph + 0.55, true, hex(9079434))
+    prop(mut c, mut p, M_DUMPSTER, m.mad(az, half + 1.0).add(v3(half * -0.2 * sx, 0.15, 0.0)), yz, pop_c(seed + 4), 0)
+    prop(mut c, mut p, M_AIRCON, m.mad(ax, half + 0.7).add(v3(0.0, 2.1, half * -0.25 * sz)), yx, hex(14212825), 0)
+    stop(mut c, top.add(v3(half * 0.55 * sx, 0.05, half * -0.6 * sz)), 0.0, S_ROOF, zone, seed)
+    if pick(seed, 92, 6) == 0 && tall { roof_junk(mut c, mut p, top, half, half, seed); deco(mut c, M_BILLBOARD, top.add(v3(half * 0.4 * sx, 0.0, half * 0.75 * sz)), if sz > 0.0 { 3.1415927 } else { 0.0 }, pop_c(seed), 0); return }
+    let floors: f32 = if tall { 6.0 + (rnd(seed, 93) * rnd(seed, 94) * 26.0).floor() } else { 1.0 + pick(seed, 93, 3).to_f32() }
+    let th = floors * 3.5; let hw = half - 5.0; let ox = -1.8 * sx; let oz = -1.8 * sz; let t = top.add(v3(ox, 0.0, oz))
+    let glassy = tall && pick(seed, 95, 3) == 0; let col = if glassy { hex(7384265) } else { wall_c(seed + 9) }
+    mass(mut c, mut p, t, v3(hw * 2.0, th, hw * 2.0), 0.0, col, trim_c(seed + 9), if glassy { 4.0 } else { pick(seed, 96, 4).to_f32() }, seed + 1, 0.0)
+    let crown = t.add(v3(0.0, th, 0.0))
+    if floors > 14.0 {
+        let h2 = (floors * 0.3).floor() * 3.5; let w2 = hw - 2.6; mass(mut c, mut p, crown, v3(w2 * 2.0, h2, w2 * 2.0), 0.0, col, trim_c(seed + 9), if glassy { 4.0 } else { 2.0 }, seed + 2, 0.0)
+        let k = crown.add(v3(0.0, h2, 0.0)); parapet(mut c, mut p, k, w2, w2, col); deco(mut c, M_ANTENNA, k.add(v3(1.0, 0.0, 1.0)), 0.0, 0, 0, 1.8); stop(mut c, k.add(v3(-3.0, 0.05, 2.0)), 0.0, S_TOWER, zone, seed + 5)
+        lift(mut c, top.add(v3(ox + (hw + 1.35) * sx, 0.1, oz)), v3(top.x + ox + (hw + 1.35) * sx, crown.y + 0.1, top.z + oz), v3(1.2, 0.12, 1.5), 9.0 + floors * 0.5, rnd(seed, 97), 0)
+        lift(mut c, v3(k.x - (w2 + 1.25), crown.y + 0.1, k.z), v3(k.x - (w2 + 1.25), k.y + 0.1, k.z), v3(1.1, 0.12, 1.4), 12.0, rnd(seed, 98), 0)
+    } else {
+        for s in 0..4u64 { let yaw = s.to_f32() * 1.5707963; put(mut c, M_CORNICE, t.mad(dir(yaw), hw).add(v3(0.0, th - 0.3, 0.0)), yaw, v3(hw * 2.0 + 0.6, 1.0, 1.0), trim, trim) }
+        parapet(mut c, mut p, crown, hw, hw, col); roof_junk(mut c, mut p, crown, hw, hw, seed + 3)
+        climbable(mut c, mut p, t.mad(ax, hw).add(v3(0.0, 0.0, 2.0)), yx, th + 0.55, false, hex(13320493))
+        if floors > 3.0 { lift(mut c, top.add(v3(ox + (hw + 1.35) * sx, 0.1, oz)), v3(top.x + ox + (hw + 1.35) * sx, crown.y + 0.1, top.z + oz), v3(1.2, 0.12, 1.5), 8.0 + floors * 0.6, rnd(seed, 97), 0) }
+        stop(mut c, crown.add(v3(0.0, 0.05, 2.0)), 0.0, S_ROOF, zone, seed + 6)
+    }
+    for i in 0..3u32 { let u = (i.to_f32() - 1.0) * 7.0; if pick(seed, i + 100, 2) == 0 { put(mut c, M_BALCONY, t.add(v3(u, 3.6 + 3.5 * pick(seed, i + 110, 2).to_f32(), hw * sz)), if sz > 0.0 { 3.1415927 } else { 0.0 }, ONE, trim, body) } }
+    prop(mut c, mut p, M_AIRCON, top.add(v3(half * 0.8 * sx, 0.0, half * 0.1 * sz)), yx, hex(14212825), 0)
+}
+priv fn plaza(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(70.0, 0.12, 70.0), hex(14799028), hex(12958108), MAT_BRICK)
+    if pick(seed, 1, 2) == 0 { prop(mut c, mut p, M_FOUNTAIN, m, 0.0, hex(15262682), hex(16766720), 1.4, TAG_NOCLIMB); put(mut c, M_U_CYL, m.add(v3(0.0, 0.78, 0.0)), 0.0, v3(8.0, 0.02, 8.0), hex(4497151), 0, MAT_WATER) } else { prop(mut c, mut p, M_STATUE, m, 0.0, hex(8892023), hex(13682891), 1.0) }
+    for i in 0..12u32 { let a = i.to_f32() * 0.5236; let at = m.add(v3(24.0 * a.cos(), 0.0, 24.0 * a.sin())); if i % 3 == 0 { prop(mut c, mut p, M_PLANTER, at, 0.0 - a, pop_c(seed + i), hex(14737632), 1.3) } else { tree(mut c, mut p, at, seed + i, 1.1) } }
+    for i in 0..8u32 { let a = i.to_f32() * 0.785 + 0.3; prop(mut c, mut p, M_BENCH, m.add(v3(13.0 * a.cos(), 0.0, 13.0 * a.sin())), 1.57 - a, hex(3820364), 0) }
+    for i in 0..9u32 { let at = m.add(v3(-28.0 + 7.0 * i.to_f32(), 0.0, 31.0)); loose(mut c, M_CAFE, at, rnd(seed, i) * 3.0, pop_c(seed + i), hex(16117737), 9.0) }
+    stop(mut c, m.add(v3(0.0, 0.15, 10.0)), 0.0, S_YARD, zone, seed)
+}
+/// A house with a pitched roof, porch, garage and garden. Faces -Z at yaw 0.
+priv fn house(mut c: City, mut p: Phys, m: V3, yaw: f32, seed: u32, zone: u32) {
+    let lux = zone == D_LUX; let hill_ = zone == D_HILL; let d = dir(yaw); let r = right_of(yaw)
+    let two = pick(seed, 1, 3) != 0; let w: f32 = 10.0; let dp: f32 = 8.6; let h: f32 = if two { 6.2 } else { 3.4 }
+    let body = if hill_ { hex(11368536) } else if lux { hex(16448250) } else { wall_c(seed) }; let trim = if lux { hex(4342338) } else { hex(16774630) }; let roof = if hill_ { hex(4545124) } else { hex([12142637u32, 4678769, 8018249, 3957829, 11093807][pick(seed, 2, 5).to_u64()]) }
+    let deep: f32 = if hill_ { 7.0 } else { 0.4 }
+    block(mut c, mut p, v3(m.x, m.y - deep, m.z), v3(w, h + deep, dp), yaw, body, trim, if hill_ { MAT_PLANK } else { MAT_BRICK })
+    let top = m.add(v3(0.0, h, 0.0))
+    if lux && pick(seed, 3, 2) == 0 {
+        block(mut c, mut p, top, v3(w + 1.6, 0.3, dp + 1.6), yaw, trim, trim); stop(mut c, top.add(v3(0.0, 0.36, 0.0)), yaw, S_ROOF, zone, seed + 3)
+    } else {
+        let rh: f32 = if hill_ { 4.4 } else { 2.9 }; put(mut c, M_U_PRISM, top.add(v3(0.0, rh * 0.5, 0.0)), yaw + 1.5707963, v3(dp + 1.5, rh, w + 1.2), roof, trim, MAT_ROOF)
+        // Two pitched slabs carry feet and wheels.
+        let half = (dp + 1.5) * 0.5; let l = (half * half + rh * rh).sqrt(); let ang = (rh / half).atan()
+        for s in [-1.0f32, 1.0f32] { tilt(mut p, top.add(v3(0.0, rh * 0.5 - 0.1, 0.0)).mad(d, half * 0.5 * s), v3(w * 0.5 + 0.6, 0.1, l * 0.5), q_yaw(yaw).mul(q_pitch(0.0 - ang * s))) }
+        deco(mut c, M_CHIMNEY, top.mad(r, 3.0).mad(d, -1.4).add(v3(0.0, rh * 0.45, 0.0)), yaw, hex(12085827), hex(14737632), 1.1)
+    }
+    put(mut c, M_FRONT_DOOR, m.mad(d, dp * 0.5).mad(r, -1.0), yaw, ONE, pop_c(seed + 1), hex(13682891))
+    for i in 0..(if two { 2u64 } else { 1u64 }) { let y = 1.75 + 3.0 * i.to_f32(); for u in [-3.6f32, 1.4f32, 3.5f32] { if i == 0 && u > 1.0 && u < 2.0 { continue }; let at = m.mad(d, dp * 0.5).mad(r, u).add(v3(0.0, y, 0.0)); put(mut c, M_WINDOW, at, yaw, ONE, pop_c(seed + 1), 0); if i == 0 { put(mut c, M_FLOWER_BOX, at.add(v3(0.0, -1.0, 0.0)), yaw, ONE, pop_c(seed + 6), 0) } }; for u in [-2.6f32, 0.4f32, 3.0f32] { put(mut c, M_WINDOW, m.mad(d, dp * -0.5).mad(r, u).add(v3(0.0, y, 0.0)), yaw + 3.1415927, ONE, pop_c(seed + 1), 0) } }
+    // Porch roof doubles as the first step of every rooftop route in town.
+    for s in [-1.0f32, 1.0f32] { put(mut c, M_U_BOX, m.mad(d, dp * 0.5 + 2.0).mad(r, -1.0 + 1.6 * s).add(v3(0.0, 1.35, 0.0)), yaw, v3(0.18, 2.7, 0.18), hex(16774630), 0) }
+    block(mut c, mut p, m.mad(d, dp * 0.5 + 1.1).mad(r, -1.0).add(v3(0.0, 2.7, 0.0)), v3(4.0, 0.22, 2.4), yaw, roof, trim, MAT_ROOF)
+    block(mut c, mut p, m.mad(d, dp * 0.5 + 1.1).mad(r, -1.0).add(v3(0.0, -0.4, 0.0)), v3(4.0, 0.5, 2.6), yaw, hex(12958108), trim, MAT_PLANK)
+    stop(mut c, m.mad(d, dp * 0.5 + 1.2).mad(r, -1.0).add(v3(0.0, 0.12, 0.0)), yaw, S_DOOR, zone, seed)
+    if !hill_ {
+        // Garage wing.
+        let g = m.mad(r, w * 0.5 + 1.75).mad(d, 0.6); block(mut c, mut p, g.add(v3(0.0, -0.3, 0.0)), v3(3.5, 3.0, 7.0), yaw, body, trim, MAT_BRICK); block(mut c, mut p, g.add(v3(0.0, 2.7, 0.0)), v3(3.9, 0.22, 7.4), yaw, roof, trim); put(mut c, M_GARAGE_DOOR, g.mad(d, 3.5), yaw, ONE, if lux { hex(4342338) } else { hex(16117737) }, 0)
+        put(mut c, M_U_BOX, g.mad(d, 8.0).add(v3(0.0, -0.06, 0.0)), yaw, v3(3.4, 0.14, 9.0), hex(12105912), 0)
+        prop(mut c, mut p, M_MAILBOX, m.mad(d, 12.2).mad(r, 1.6), yaw, pop_c(seed + 8), 0)
+        for i in 0..4u32 { let u = -4.6 + 1.0 * i.to_f32() * 2.1; if i == 2 { continue }; put(mut c, M_HEDGE, m.mad(d, 12.4).mad(r, u - 1.0), yaw, v3(1.0, 0.85, 1.0), green_c(seed), green_c(seed + 1), MAT_LEAF); wall(mut p, m.mad(d, 12.4).mad(r, u - 1.0).add(v3(0.0, 0.42, 0.0)), v3(1.0, 0.42, 0.3), yaw) }
+        plant(mut c, M_BUSH, m.mad(d, dp * 0.5 + 0.7).mad(r, 3.6), seed + 2, 1.0)
+        // Back garden.
+        let k = pick(seed, 5, 5); let b = m.mad(d, -10.2)
+        if k == 0 { prop(mut c, mut p, M_TRAMPOLINE, b, 0.0, pop_c(seed), 0, 1.0, TAG_BOUNCE) } else if k == 1 || lux { put(mut c, M_U_BOX, b.add(v3(0.0, 0.01, 0.0)), yaw, v3(8.0, 0.10, 4.6), hex(16117737), 0); put(mut c, M_U_BOX, b.add(v3(0.0, 0.05, 0.0)), yaw, v3(7.2, 0.06, 3.8), hex(4502527), 0, MAT_WATER); loose(mut c, M_P_FLAMINGO, b.add(v3(0.6, 0.4, 0.2)), 1.0, hex(16738740), hex(16761035), 2.0) } else if k == 2 { let s = b.mad(r, 2.0); put(mut c, M_P_SHED, s.add(v3(0.0, 1.23, 0.0)), yaw + 3.14, ONE, wall_c(seed + 7), hex(6045747)); wall(mut p, s.add(v3(0.0, 1.23, 0.0)), v3(1.08, 1.23, 0.96), yaw) } else { loose(mut c, M_P_GNOME, b.mad(r, 1.5).add(v3(0.0, 0.30, 0.0)), 0.4, pop_c(seed), pop_c(seed + 1), 3.0, 1.0); loose(mut c, M_CAFE, b.mad(r, -2.0), 0.0, pop_c(seed + 3), hex(16117737), 9.0) }
+        tree(mut c, mut p, m.mad(d, -9.0).mad(r, 6.0), seed + 9)
+        let q = m.mad(r, 8.6).mad(d, -4.0)
+        for i in 0..5u64 { put(mut c, M_FENCE, q.mad(d, -2.0 + 2.0 * i.to_f32() - 4.0), yaw + 1.5707963, ONE, hex(16448250), 0) }; wall(mut p, q.mad(d, -2.0).add(v3(0.0, 0.5, 0.0)), v3(0.05, 0.5, 5.0), yaw)
+    } else {
+        block(mut c, mut p, m.mad(r, w * 0.5 + 1.6).add(v3(0.0, -6.8, 0.0)), v3(3.2, 7.0, dp), yaw, hex(9265204), trim, MAT_PLANK)
+        for i in 0..3u32 { plant(mut c, M_PINE, v3(m.x + 11.0 * (i.to_f32() * 2.1 + rnd(seed, i)).cos(), 0.0, m.z + 11.0 * (i.to_f32() * 2.1 + rnd(seed, i)).sin()).add(v3(0.0, ground(m.x + 11.0 * (i.to_f32() * 2.1 + rnd(seed, i)).cos(), m.z + 11.0 * (i.to_f32() * 2.1 + rnd(seed, i)).sin()) - 0.2, 0.0)), seed + i, 1.0 + rnd(seed, i + 9) * 0.6) }
+        stop(mut c, m.mad(r, w * 0.5 + 1.6).add(v3(0.0, 0.25, 0.0)), yaw, S_YARD, zone, seed + 4)
+    }
+}
+priv fn suburb(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), green_c(seed), 0, MAT_LEAF); tune(mut c, 1.0, 0.0, 0.0, 0.0)
+    for i in 0..4u32 { for s in 0..2u32 { let u = -27.7 + 18.5 * i.to_f32(); let k = seed * 8 + i * 2 + s; house(mut c, mut p, m.add(v3(u - 1.6 * (if s == 0 { 1.0f32 } else { -1.0f32 }), 0.0, if s == 0 { -22.0 } else { 22.0 })), if s == 0 { 0.0 } else { 3.1415927 }, k, zone) } }
+}
+priv fn warehouse(mut c: City, mut p: Phys, m: V3, size: V3, yaw: f32, seed: u32, zone: u32) {
+    let a = wall_c(seed); let b = trim_c(seed); let d = dir(yaw); let r = right_of(yaw)
+    block(mut c, mut p, m, size, yaw, a, b, MAT_PLANK); let top = m.add(v3(0.0, size.y, 0.0))
+    let n = (size.x / 8.0).to_u64()
+    for i in 0..n { let u = (i.to_f32() - (n.to_f32() - 1.0) * 0.5) * 8.0; put(mut c, M_U_RAMP, top.mad(r, u).add(v3(0.0, 0.9, 0.0)), yaw + 1.5707963, v3(size.z, 1.8, 7.6), hex(9474192), a, MAT_ROOF); tilt(mut p, top.mad(r, u).add(v3(0.0, 0.85, 0.0)), v3(size.z * 0.5, 0.1, 3.9), q_yaw(yaw + 1.5707963).mul(q_pitch(0.23)))
+        put(mut c, M_GARAGE_DOOR, m.mad(d, size.z * 0.5).mad(r, u), yaw, v3(1.6, 1.6, 1.0), pop_c(seed + i.to_u32()), 0); put(mut c, M_U_BOX, m.mad(d, size.z * 0.5 + 0.1).mad(r, u).add(v3(0.0, 4.7, 0.0)), yaw, v3(2.2, 0.5, 0.06), pop_c(seed), hex(16448250), MAT_SIGN); tune(mut c, (24 + pick(seed, i.to_u32(), 24)).to_f32(), 0.0, 0.0, 0.0) }
+    climbable(mut c, mut p, m.mad(d, size.z * 0.5).mad(r, size.x * 0.5 - 1.4), yaw, size.y + 0.4, false, hex(16757504))
+    stop(mut c, m.mad(d, size.z * 0.5 + 2.4), yaw, S_DOCK, zone, seed); stop(mut c, top.mad(r, 1.0).add(v3(0.0, 1.0, 0.0)), yaw, S_ROOF, zone, seed + 2)
+    for i in 0..3u32 { prop(mut c, mut p, M_ROOF_VENT, top.mad(r, -8.0 + 8.0 * i.to_f32()).mad(d, size.z * 0.3).add(v3(0.0, 0.9, 0.0)), 0.0, 0, 0, 1.4) }
+}
+priv fn boxes(mut c: City, mut p: Phys, at: V3, yaw: f32, seed: u32, high: u64) {
+    for i in 0..high { let k = seed + i.to_u32() * 17; let o = at.add(v3((rnd(k, 1) - 0.5) * 0.5, 2.6 * i.to_f32(), (rnd(k, 2) - 0.5) * 0.7)); prop(mut c, mut p, M_CONTAINER, o, yaw, pop_c(k), hex(4342338)) }
+}
+priv fn industry(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), hex(9803157), hex(8158332), MAT_BRICK)
+    let k = pick(seed, 1, 3)
+    if k < 2 {
+        warehouse(mut c, mut p, m.add(v3(-14.0, 0.0, -20.0)), v3(40.0, 9.0, 26.0), 0.0, seed, zone); warehouse(mut c, mut p, m.add(v3(16.0, 0.0, 20.0)), v3(32.0, 7.5, 24.0), 3.1415927, seed + 1, zone)
+        for i in 0..3u32 { prop(mut c, mut p, M_SILO, m.add(v3(18.0 + 6.2 * i.to_f32(), 0.0, -26.0)), 0.0, hex(14212825), pop_c(seed), 1.0) }
+        block(mut c, mut p, m.add(v3(24.0, 10.9, -26.0)), v3(15.0, 0.2, 1.4), 0.0, hex(16757504), 0); climbable(mut c, mut p, m.add(v3(15.5, 0.1, -26.0)), 1.5707963, 11.2, false, hex(16757504))
+        for i in 0..4u32 { boxes(mut c, mut p, m.add(v3(-32.0 + 7.5 * i.to_f32(), 0.0, 12.0)), 0.0, seed + i, 1 + pick(seed, i + 5, 3).to_u64()) }
+        for i in 0..5u32 { prop(mut c, mut p, M_CONVEYOR, m.add(v3(14.0 + 0.0, 0.0, -10.0 + 3.0 * i.to_f32())), 0.0, hex(16757504), hex(6710886), 1.0, TAG_BELT) }
+    } else {
+        for i in 0..5u32 { for j in 0..3u32 { boxes(mut c, mut p, m.add(v3(-30.0 + 9.5 * i.to_f32(), 0.0, -26.0 + 14.0 * j.to_f32())), 0.0, seed + i * 5 + j, 1 + pick(seed, i * 3 + j, 3).to_u64()) } }
+        crane(mut c, mut p, m.add(v3(24.0, 0.0, 0.0)), 5, seed); warehouse(mut c, mut p, m.add(v3(-4.0, 0.0, 26.0)), v3(48.0, 8.0, 16.0), 3.1415927, seed + 1, zone)
+    }
+    prop(mut c, mut p, M_FORKLIFT, m.add(v3(4.0, 0.0, 2.0)), rnd(seed, 3) * 6.0, hex(16757504), 0); prop(mut c, mut p, M_FORKLIFT, m.add(v3(-20.0, 0.0, 4.0)), rnd(seed, 4) * 6.0, hex(16731469), 0)
+    for i in 0..10u32 { loose(mut c, if i % 3 == 0 { M_P_BARREL } else if i % 3 == 1 { M_P_CRATE } else { M_PALLET }, m.add(v3(rnd(seed, i + 20) * 20.0 - 6.0, if i % 3 == 2 { 0.05 } else { 0.46 }, rnd(seed, i + 40) * 12.0 - 4.0)), rnd(seed, i) * 3.0, pop_c(seed + i), hex(16757504), 14.0, 1.0) }
+}
+priv fn crane(mut c: City, mut p: Phys, at: V3, n: u64, seed: u32) {
+    let a = hex(16757504)
+    for i in 0..n { put(mut c, M_CRANE_MAST, at.add(v3(0.0, 5.0 * i.to_f32(), 0.0)), 0.0, ONE, a, 0) }
+    let h = 5.0 * n.to_f32(); wall(mut p, at.add(v3(0.0, h * 0.5, 0.0)), v3(0.85, h * 0.5, 0.85), 0.0)
+    climbable(mut c, mut p, at.add(v3(0.0, 0.1, -0.85)), 0.0, h + 0.2, false, hex(16731469))
+    let yaw = rnd(seed, 60) * 6.28; let top = at.add(v3(0.0, h + 0.2, 0.0)); put(mut c, M_CRANE_JIB, top, yaw, ONE, a, hex(9474192)); wall(mut p, top.mad(dir(yaw), 10.0).add(v3(0.0, 0.02, 0.0)), v3(0.6, 0.08, 17.0), yaw, TAG_RAIL)
+    stop(mut c, top.mad(dir(yaw), 22.0).add(v3(0.0, 0.15, 0.0)), yaw, S_TOWER, district_at(at), seed)
+}
+priv fn hall(mut c: City, mut p: Phys, m: V3, size: V3, yaw: f32, seed: u32, zone: u32) {
+    let d = dir(yaw); let r = right_of(yaw); let a = hex(12011584); let b = hex(16247773)
+    mass(mut c, mut p, m, size, yaw, a, b, 3.0, seed, 0.6); let top = m.add(v3(0.0, size.y, 0.0))
+    put(mut c, M_U_PRISM, top.add(v3(0.0, 2.2, 0.0)), yaw + 1.5707963, v3(size.z + 1.0, 4.4, size.x + 1.0), hex(4682598), b, MAT_ROOF)
+    let half = (size.z + 1.0) * 0.5; let l = (half * half + 19.4).sqrt(); let ang = (4.4 / half).atan()
+    for s in [-1.0f32, 1.0f32] { tilt(mut p, top.add(v3(0.0, 2.1, 0.0)).mad(d, half * 0.5 * s), v3(size.x * 0.5 + 0.5, 0.1, l * 0.5), q_yaw(yaw).mul(q_pitch(0.0 - ang * s))) }
+    for i in 0..6u64 { let at = m.mad(d, size.z * 0.5 + 2.2).mad(r, -7.5 + 3.0 * i.to_f32()).add(v3(0.0, 0.5, 0.0)); put(mut c, M_COLUMN, at, yaw, ONE, b, 0); wall(mut p, at.add(v3(0.0, 2.4, 0.0)), v3(0.4, 2.4, 0.4), yaw, TAG_NOCLIMB) }
+    block(mut c, mut p, m.mad(d, size.z * 0.5 + 1.6), v3(18.0, 0.5, 4.0), yaw, b, b); block(mut c, mut p, m.mad(d, size.z * 0.5 + 4.1), v3(18.0, 0.25, 1.2), yaw, b, b)
+    block(mut c, mut p, m.mad(d, size.z * 0.5 + 1.6).add(v3(0.0, 5.4, 0.0)), v3(18.6, 0.6, 4.2), yaw, b, b); put(mut c, M_U_PRISM, m.mad(d, size.z * 0.5 + 1.6).add(v3(0.0, 7.0, 0.0)), yaw, v3(18.6, 2.0, 4.2), b, b)
+    put(mut c, M_FRONT_DOOR, m.mad(d, size.z * 0.5).add(v3(0.0, 0.5, 0.0)), yaw, v3(1.7, 1.4, 1.0), hex(3957829), b)
+    stop(mut c, m.mad(d, size.z * 0.5 + 1.8).add(v3(0.0, 0.52, 0.0)), yaw, S_DOOR, zone, seed); climbable(mut c, mut p, m.mad(d, size.z * -0.5).mad(r, 5.0), yaw + 3.1415927, size.y + 0.6, true, hex(9079434))
+}
+priv fn campus(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), hex(8898370), 0, MAT_LEAF); tune(mut c, 1.0, 0.0, 0.0, 0.0)
+    for s in 0..2u64 { put(mut c, M_U_BOX, m.add(v3(0.0, -0.003, 0.0)), 0.7854 + s.to_f32() * 1.5708, v3(4.0, 0.03, 70.0), hex(14799028), 0, MAT_BRICK) }
+    let k = pick(seed, 1, 3)
+    hall(mut c, mut p, m.add(v3(0.0, 0.0, 24.0)), v3(52.0, 11.0, 14.0), 0.0, seed, zone)
+    if k == 0 { hall(mut c, mut p, m.add(v3(0.0, 0.0, -26.0)), v3(44.0, 8.0, 12.0), 3.1415927, seed + 1, zone); prop(mut c, mut p, M_STATUE, m, 1.0, hex(8892023), hex(13682891)) }
+    else if k == 1 {
+        // Clock tower with a lift, because of course it has one.
+        let t = m.add(v3(-22.0, 0.0, -20.0)); mass(mut c, mut p, t, v3(9.0, 34.0, 9.0), 0.0, hex(12011584), hex(16247773), 3.0, seed, 3.0); put(mut c, M_U_CONE, t.add(v3(0.0, 40.0, 0.0)), 0.7854, v3(13.0, 9.0, 13.0), hex(4682598), 0, MAT_ROOF); for s in 0..4u64 { let y = s.to_f32() * 1.5707963; put(mut c, M_U_CYL, t.mad(dir(y), 4.6).add(v3(0.0, 29.0, 0.0)), 0.0, v3(4.4, 0.0, 0.0), 0, 0); let n = c.ninst - 1; c.inst[n] = inst_m(M_U_CYL, MAT_GLOW, t.mad(dir(y), 4.6).add(v3(0.0, 29.0, 0.0)), q_yaw(y).mul(q_pitch(1.5707963)).m3(), v3(5.0, 0.3, 5.0), hex(16774630), 0); c.inst[n].p0 = 0.4; put(mut c, M_U_BOX, t.mad(dir(y), 4.8).add(v3(0.0, 29.7, 0.0)), y, v3(0.2, 1.7, 0.1), hex(2236962), 0); put(mut c, M_U_BOX, t.mad(dir(y), 4.8).mad(right_of(y), 0.6).add(v3(0.0, 29.0, 0.0)), y, v3(1.3, 0.2, 0.1), hex(2236962), 0) }
+        lift(mut c, t.add(v3(6.2, 0.2, 0.0)), t.add(v3(6.2, 34.1, 0.0)), v3(1.5, 0.12, 1.5), 22.0, 0.0, 0); stop(mut c, t.add(v3(0.0, 34.1, 3.0)), 0.0, S_TOWER, zone, seed); prop(mut c, mut p, M_FOUNTAIN, m.add(v3(14.0, 0.0, -14.0)), 0.0, hex(15262682), hex(16766720), 1.0, TAG_NOCLIMB)
+    } else { for i in 0..3u32 { mass(mut c, mut p, m.add(v3(-24.0 + 24.0 * i.to_f32(), 0.0, -24.0)), v3(18.0, 7.0 + 3.4 * i.to_f32(), 14.0), 0.0, wall_c(seed + i), hex(16247773), 1.0, seed + i, 0.0); parapet(mut c, mut p, m.add(v3(-24.0 + 24.0 * i.to_f32(), 7.0 + 3.4 * i.to_f32(), -24.0)), 9.0, 7.0, hex(16247773)); stop(mut c, m.add(v3(-24.0 + 24.0 * i.to_f32(), 7.1 + 3.4 * i.to_f32(), -24.0)), 0.0, S_ROOF, zone, seed + i) }; climbable(mut c, mut p, m.add(v3(-30.0, 0.0, -17.0)), 3.1415927, 7.6, false, hex(3820364)) }
+    for i in 0..12u32 { let a = rnd(seed, i + 30) * 6.28; tree(mut c, mut p, m.add(v3((12.0 + 8.0 * rnd(seed, i)) * a.cos() * 1.6, 0.0, (4.0 + 6.0 * rnd(seed, i)) * a.sin())), seed + i, 1.1) }
+    for i in 0..6u32 { prop(mut c, mut p, M_BENCH, m.add(v3(-20.0 + 8.0 * i.to_f32(), 0.0, 6.0)), if i % 2 == 0 { 0.0 } else { 3.14 }, hex(3820364), 0) }
+}
+priv fn neon(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    let k = pick(seed, 1, 5)
+    if k == 0 {
+        put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), hex(15247509), hex(13403244), MAT_BRICK); put(mut c, M_CIRCUS, m.add(v3(0.0, 0.0, 10.0)), 0.0, v3(1.6, 1.4, 1.6), hex(16731469), hex(16766720))
+        for i in 0..8u64 { let a = i.to_f32() * 0.7854; wall(mut p, m.add(v3(11.0 * a.cos(), 2.6, 10.0 + 11.0 * a.sin())), v3(3.0, 2.6, 6.2), 0.0 - a + 1.5708); tilt(mut p, m.add(v3(9.2 * a.cos(), 8.2, 10.0 + 9.2 * a.sin())), v3(5.6, 0.12, 6.0), q_yaw(1.5708 - a).mul(q_pitch(0.56)), TAG_BOUNCE | TAG_NOCLIMB) }
+        stop(mut c, m.add(v3(0.0, 0.1, -7.0)), 0.0, S_DOOR, zone, seed); prop(mut c, mut p, M_TRAMPOLINE, m.add(v3(20.0, 0.0, -18.0)), 0.0, hex(16731469), 0, 1.5, TAG_BOUNCE); prop(mut c, mut p, M_TRAMPOLINE, m.add(v3(-20.0, 0.0, -18.0)), 0.0, hex(2003199), 0, 1.5, TAG_BOUNCE)
+    } else if k == 1 {
+        put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), hex(13417386), hex(11574159), MAT_BRICK); prop(mut c, mut p, M_STAGE, m.add(v3(0.0, 0.0, 18.0)), 0.0, hex(8069026), 0, 1.6); stop(mut c, m.add(v3(0.0, 1.1, -2.0)), 0.0, S_YARD, zone, seed)
+        for i in 0..8u32 { let at = m.add(v3(-28.0 + 8.0 * i.to_f32(), 0.0, -22.0)); stall(mut c, mut p, at, 0.0, seed + i, zone, i % 3 == 0) }; for i in 0..16u32 { loose(mut c, M_P_CHAIR, m.add(v3(-12.0 + 3.4 * (i % 8).to_f32(), 0.52, -6.0 + 3.0 * (i / 8).to_f32())), 3.14, pop_c(seed + i), 0, 4.0) }
+    } else if k == 2 {
+        // The Big Wheel. Gondolas are rideable movers.
+        put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(74.0, 0.10, 74.0), hex(12111055), hex(11574159), MAT_BRICK); let w = m.add(v3(0.0, 14.5, 0.0))
+        for s in [-1.0f32, 1.0f32] { for u in [-1.0f32, 1.0f32] { let a = m.add(v3(s * 1.9, 0.0, u * 6.0)); let d = w.add(v3(s * 1.7, 0.0, 0.0)).sub(a); add(mut c, inst_m(M_U_CYL, 0, a.mad(d, 0.5), q_between(v3(0.0, 1.0, 0.0), d.unit()).m3(), v3(0.5, d.len(), 0.5), hex(16448250), 0)) } }
+        for i in 0..7u32 { lift(mut c, w, w, v3(0.85, 0.10, 0.95), 46.0, i.to_f32() / 7.0, 2) }; stop(mut c, m.add(v3(9.0, 0.1, 0.0)), 0.0, S_YARD, zone, seed)
+        for i in 0..6u32 { stall(mut c, mut p, m.add(v3(-26.0 + 10.0 * i.to_f32(), 0.0, 28.0)), 3.1415927, seed + i, zone, i == 2) }; for i in 0..6u32 { stall(mut c, mut p, m.add(v3(-26.0 + 10.0 * i.to_f32(), 0.0, -28.0)), 0.0, seed + i + 9, zone, i == 4) }
+    } else {
+        quads(mut c, mut p, m, seed, zone, false)
+        for i in 0..4u32 { let sx: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }; let sz: f32 = if i < 2 { -1.0 } else { 1.0 }; let mesh = [M_P_DONUT, M_P_BURGER, M_P_DISCO, M_P_GUITAR][pick(seed, i + 3, 4).to_u64()]; let hgt: f32 = 22.5; put(mut c, mesh, m.add(v3(20.0 * sx, hgt, 20.0 * sz)), rnd(seed, i) * 6.0, v3(7.0, 7.0, 7.0), pop_c(seed + i), hex(16761035)) }
+    }
+}
+priv fn stall(mut c: City, mut p: Phys, at: V3, yaw: f32, seed: u32, zone: u32, stopped: bool) {
+    let d = dir(yaw); block(mut c, mut p, at, v3(3.2, 1.05, 1.2), yaw, pop_c(seed), hex(16774630), MAT_PLANK); for s in [-1.0f32, 1.0f32] { put(mut c, M_U_BOX, at.mad(right_of(yaw), 1.5 * s).add(v3(0.0, 1.3, 0.0)), yaw, v3(0.1, 2.6, 0.1), hex(16774630), 0) }
+    put(mut c, M_AWNING, at.mad(d, -0.6).add(v3(0.0, 2.75, 0.0)), yaw, v3(0.9, 1.0, 1.1), pop_c(seed + 1), 0); tilt(mut p, at.mad(d, 0.14).add(v3(0.0, 2.5, 0.0)), v3(1.75, 0.05, 0.8), q_yaw(yaw).mul(q_pitch(-0.33)), TAG_BOUNCE | TAG_NOCLIMB)
+    let g = [M_P_GROCERY, M_P_CAKE, M_P_DONUT, M_P_TEDDY, M_P_CACTUS, M_P_VASE][pick(seed, 2, 6).to_u64()]; let k = g.to_u64() * 3 + 1
+    for i in 0..3u64 { put(mut c, g, at.mad(right_of(yaw), -1.0 + i.to_f32()).add(v3(0.0, 1.05 + MESH_HALF[k] * 0.8, 0.0)), yaw + i.to_f32(), v3(0.8, 0.8, 0.8), pop_c(seed + i.to_u32()), pop_c(seed + 3)) }
+    if stopped { stop(mut c, at.mad(d, 1.7), yaw, S_STALL, zone, seed) }
+}
+priv fn quads(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32, split: bool) {
+    let off: f32 = if split { 22.4 } else { 20.0 }; let half: f32 = if split { 14.5 } else { 17.0 }
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, if split { v3(0.1, 0.1, 0.1) } else { v3(74.0, 0.12, 74.0) }, hex(11579568), hex(9079434), MAT_BRICK)
+    for i in 0..4u32 { let sx: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }; let sz: f32 = if i < 2 { -1.0 } else { 1.0 }; lot_downtown(mut c, mut p, m.add(v3(off * sx, 0.0, off * sz)), half, sx, sz, seed * 4 + i, zone) }
+    if !split { for i in 0..2u32 { let y: f32 = 4.75 + 0.4 * i.to_f32(); block(mut c, mut p, m.add(v3(if i == 0 { -14.0 } else { 14.0 }, y, 0.0)), v3(1.0, 0.12, 8.4), 0.0, hex(11956053), 0, MAT_PLANK); wall(mut p, m.add(v3(if i == 0 { -14.0 } else { 14.0 }, y, 0.0)), v3(0.5, 0.06, 4.2), 0.0) } }
+}
+priv fn villa(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    if pick(seed, 1, 3) == 0 {
+        put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(74.0, 0.12, 74.0), hex(15985368), hex(14799028), MAT_BRICK)
+        for i in 0..2u32 { let s: f32 = if i == 0 { -1.0 } else { 1.0 }; let t = m.add(v3(18.0 * s, 0.0, 6.0 * s)); let fl = 7.0 + 4.0 * pick(seed, i + 3, 3).to_f32(); mass(mut c, mut p, t, v3(20.0, fl * 3.6, 20.0), 0.0, hex(16777215), hex(13943976), 4.0, seed + i, 4.0); for f in 1..fl.to_u64() { put(mut c, M_U_BOX, t.add(v3(0.0, f.to_f32() * 3.6, 0.0)), 0.0, v3(22.6, 0.28, 22.6), hex(16777215), 0) }
+            let r = t.add(v3(0.0, fl * 3.6, 0.0)); parapet(mut c, mut p, r, 10.0, 10.0, hex(16777215)); put(mut c, M_U_BOX, r.add(v3(2.0, 0.1, -3.0)), 0.0, v3(9.0, 0.2, 5.0), hex(4502527), 0, MAT_WATER); mass(mut c, mut p, r.add(v3(-3.0, 0.0, 4.5)), v3(10.0, 3.4, 8.0), 0.0, hex(16777215), hex(13943976), 4.0, seed, 0.0)
+            stop(mut c, r.add(v3(-7.0, 0.06, -4.0)), 0.0, S_TOWER, zone, seed + i); lift(mut c, t.add(v3(11.5, 0.2, 0.0)).add(v3(1.3, 0.0, 0.0)), v3(t.x + 12.8, r.y + 0.1, t.z), v3(1.4, 0.12, 1.6), 16.0 + fl * 0.4, rnd(seed, i), 0); stop(mut c, t.add(v3(0.0, 0.15, -12.5)), 0.0, S_DOOR, zone, seed + i + 4)
+            for q in 0..4u32 { plant(mut c, M_PALM, t.add(v3(-12.0 + 8.0 * q.to_f32(), 0.0, -15.0)), seed + q, 1.2) } }
+        prop(mut c, mut p, M_FOUNTAIN, m.add(v3(18.0, 0.0, -20.0)), 0.0, hex(16777215), hex(16766720), 1.2, TAG_NOCLIMB)
+    } else { suburb(mut c, mut p, m, seed, zone); for i in 0..6u32 { plant(mut c, M_PALM, m.add(v3(-34.0 + 13.6 * i.to_f32(), 0.0, 0.0)), seed + i, 1.1) } }
+}
+priv fn heights(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    for i in 0..5u32 {
+        let x = m.x + (rnd(seed, i) * 2.0 - 1.0) * 26.0; let z = m.z + ((i.to_f32() - 2.0) * 15.0) * 0.9; if (V3 { x: x, z: z }).gap(v3(HILL_X, 0.0, HILL_Z)) < 26.0 { continue }
+        let yaw = if x > m.x { 1.5707963 * 3.0 } else { 1.5707963 }
+        if i % 2 == 0 { let f = v3(x, 0.0, z).mad(dir(yaw), 5.6); house(mut c, mut p, v3(x, ground(f.x, f.z) + 0.1, z), yaw, seed + i, zone) }
+        for k in 0..7u32 { let px = m.x + (rnd(seed + k, i + 9) * 2.0 - 1.0) * 36.0; let pz = m.z + (rnd(seed + k, i + 19) * 2.0 - 1.0) * 36.0; if fabs(px - x) + fabs(pz - z) < 11.0 { continue }; let at = v3(px, ground(px, pz) - 0.2, pz); if k == 0 { let s = 1.0 + rnd(seed, i) * 2.2; put(mut c, if i % 2 == 0 { M_ROCK_A } else { M_ROCK_B }, at, rnd(seed, i) * 6.0, v3(s, s, s), hex(9080459), 0); wall(mut p, at.add(v3(0.0, 0.35 * s, 0.0)), v3(0.7 * s, 0.4 * s, 0.6 * s), rnd(seed, i) * 6.0) } else { plant(mut c, M_PINE, at, seed + k * 3 + i, 0.9 + rnd(seed + i, k) * 0.8); wall(mut p, at.add(v3(0.0, 2.0, 0.0)), v3(0.18, 2.0, 0.18), 0.0, TAG_NOCLIMB | TAG_THIN) } }
+    }
+}
+priv fn farm(mut c: City, mut p: Phys, m: V3, seed: u32, zone: u32) {
+    let k = pick(seed, 1, 3); let crop = [hex(15118391), hex(9226340), hex(12109387)][k.to_u64()]
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.042, 0.0)), 0.0, v3(82.0, 0.10, 82.0), hex(9489729), 0, MAT_LEAF); tune(mut c, 1.0, 0.0, 0.0, 0.0)
+    for i in 0..9u32 { put(mut c, M_U_SOFT, m.add(v3(18.0, 0.2, -34.0 + 4.4 * i.to_f32())), 0.0, v3(38.0, 0.9, 2.2), crop, 0, MAT_LEAF) }
+    // Barn.
+    let b = m.add(v3(-18.0, 0.0, -16.0)); block(mut c, mut p, b, v3(16.0, 6.0, 22.0), 0.0, hex(12662594), hex(16448250), MAT_PLANK); put(mut c, M_U_PRISM, b.add(v3(0.0, 8.4, 0.0)), 0.0, v3(17.4, 4.8, 23.4), hex(7951688), hex(16448250), MAT_ROOF)
+    for s in [-1.0f32, 1.0f32] { tilt(mut p, b.add(v3(4.35 * s, 8.3, 0.0)), v3(4.95, 0.1, 11.7), q_roll(0.0 - 0.504 * s)) }
+    put(mut c, M_GARAGE_DOOR, b.add(v3(0.0, 0.0, -11.0)), 0.0, v3(1.8, 1.7, 1.0), hex(16448250), 0); stop(mut c, b.add(v3(0.0, 0.1, -13.5)), 0.0, S_DOOR, zone, seed); climbable(mut c, mut p, b.add(v3(5.0, 0.0, -11.0)), 0.0, 6.4, false, hex(11956053))
+    prop(mut c, mut p, M_SILO, m.add(v3(-32.0, 0.0, -12.0)), 0.0, hex(14212825), hex(12662594))
+    // Windmill. The rotor is animated by the live draw pass through the lift list.
+    let w = m.add(v3(-26.0, 0.0, 24.0)); put(mut c, M_U_CYL, w.add(v3(0.0, 11.0, 0.0)), 0.0, v3(1.6, 22.0, 1.6), hex(16448250), 0); wall(mut p, w.add(v3(0.0, 11.0, 0.0)), v3(0.6, 11.0, 0.6), 0.0); climbable(mut c, mut p, w.add(v3(0.0, 0.0, -0.8)), 0.0, 21.6, false, hex(16731469)); put(mut c, M_U_SOFT, w.add(v3(0.0, 22.6, 0.0)), 0.0, v3(1.8, 1.6, 3.6), hex(16448250), 0); wall(mut p, w.add(v3(0.0, 22.6, 0.0)), v3(0.9, 0.8, 1.8), 0.0); lift(mut c, w.add(v3(0.0, 22.6, -2.0)), V3 {}, V3 {}, 7.0, rnd(seed, 4), 3)
+    if k == 0 { stop(mut c, w.add(v3(0.0, 23.45, 0.4)), 0.0, S_TOWER, zone, seed + 3) }
+    let h = m.add(v3(-2.0, 0.0, 26.0)); house(mut c, mut p, h, 3.1415927, seed + 5, D_SUBURB)
+    prop(mut c, mut p, M_TRACTOR, m.add(v3(-6.0, 0.0, -20.0)), rnd(seed, 6) * 6.28, hex([12662594u32, 5025616, 16757504][k.to_u64()]), hex(16766720))
+    for i in 0..9u32 { let at = m.add(v3(8.0 + 24.0 * rnd(seed, i + 7), 0.0, 10.0 + 14.0 * rnd(seed, i + 17))); let y = rnd(seed, i) * 3.14; put(mut c, M_HAYBALE, at, y, ONE, 0, 0); wall(mut p, at.add(v3(0.0, 0.70, 0.0)), v3(0.65, 0.66, 0.6), y, TAG_SOFT) }
+    for i in 0..5u32 { tree(mut c, mut p, m.add(v3(30.0 - 4.0 * i.to_f32(), 0.0, 33.0)), seed + i * 3, 1.2) }
+}
+priv fn dockland(mut c: City, mut p: Phys, m: V3, i: u64, j: u64, seed: u32) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(74.0, 0.12, 74.0), hex(12565942), hex(10526880), MAT_BRICK)
+    if j == 9 || i % 4 == 1 { warehouse(mut c, mut p, m.add(v3(-16.0, 0.0, -20.0)), v3(40.0, 8.5, 24.0), 0.0, seed, D_HARBOR); warehouse(mut c, mut p, m.add(v3(18.0, 0.0, 18.0)), v3(32.0, 7.0, 26.0), 3.1415927, seed + 3, D_HARBOR); for q in 0..3u32 { boxes(mut c, mut p, m.add(v3(-30.0 + 6.0 * q.to_f32(), 0.0, 16.0)), 0.0, seed + q, 1 + pick(seed, q, 3).to_u64()) } }
+    else { for q in 0..4u32 { for r in 0..3u32 { boxes(mut c, mut p, m.add(v3(-30.0 + 8.0 * q.to_f32(), 0.0, -26.0 + 12.0 * r.to_f32())), 0.0, seed + q * 3 + r, 1 + pick(seed, q * 3 + r, 4).to_u64()) } }; crane(mut c, mut p, m.add(v3(20.0, 0.0, 10.0)), 6, seed); stop(mut c, m.add(v3(12.0, 0.1, 26.0)), 0.0, S_DOCK, D_HARBOR, seed) }
+    prop(mut c, mut p, M_FORKLIFT, m.add(v3(3.0, 0.0, 0.0)), rnd(seed, 3) * 6.0, hex(16757504), 0)
+}
+/// Pavement dressing around one block.
+priv fn kerbside(mut c: City, mut p: Phys, m: V3, zone: u32, seed: u32) {
+    for s in 0..4u64 {
+        let yaw = s.to_f32() * 1.5707963; let d = dir(yaw); let r = right_of(yaw); let rural = zone == D_FARM || zone == D_HILL
+        for i in 0..6u32 {
+            let u = -30.0 + 12.0 * i.to_f32(); let k = seed * 24 + s.to_u32() * 6 + i; let at0 = m.mad(d, 39.9).mad(r, u); let at = v3(at0.x, ground(at0.x, at0.z), at0.z)
+            if at.y < -0.5 { continue }
+            if i % 2 == 0 { put(mut c, M_STREET_LAMP, at, yaw, ONE, if zone == D_NEON { hex(8069026) } else if zone == D_LUX { hex(4342338) } else { hex(2976335) }, hex(16766720)); wall(mut p, at.add(v3(0.0, 2.2, 0.0)), v3(0.08, 2.2, 0.08), yaw, TAG_NOCLIMB | TAG_THIN); continue }
+            if rural { continue }
+            let q = pick(k, 1, 12)
+            if q < 4 { if zone == D_LUX { plant(mut c, M_PALM, at, k, 1.0); wall(mut p, at.add(v3(0.0, 2.0, 0.0)), v3(0.15, 2.0, 0.15), 0.0, TAG_NOCLIMB | TAG_THIN) } else { tree(mut c, mut p, at, k, 0.9) }; put(mut c, M_U_BOX, at.add(v3(0.0, 0.01, 0.0)), 0.0, v3(1.3, 0.05, 1.3), hex(7951688), 0) }
+            else if q == 4 { prop(mut c, mut p, M_BENCH, at.mad(d, -0.6), yaw + 3.1415927, hex(3820364), 0) } else if q == 5 { prop(mut c, mut p, M_HYDRANT, at, yaw, hex(16731469), hex(16766720)) } else if q == 6 { loose(mut c, M_BIN, at, yaw, hex(5023572), hex(3820364), 9.0) } else if q == 7 { prop(mut c, mut p, M_PLANTER, at, yaw, pop_c(k), hex(13682891)) } else if q == 8 { put(mut c, M_METER, at, yaw, ONE, hex(6710886), 0) }
+            else if q == 9 && i == 3 { prop(mut c, mut p, M_BUS_STOP, at.mad(d, -0.7), yaw, hex(2003199), pop_c(k)) } else if q == 10 { loose(mut c, M_CAFE, at.mad(d, -1.6), yaw, pop_c(k), hex(16117737), 9.0) } else { loose(mut c, M_TRAFFIC_CONE, at.add(v3(0.0, 0.0, 0.0)), yaw, hex(16740352), 0, 2.0); loose(mut c, M_TRAFFIC_CONE, at.mad(r, 1.0), yaw, hex(16740352), 0, 2.0) }
+        }
+        let k0 = m.mad(d, 39.6).mad(r, 39.6); let at = v3(k0.x, ground(k0.x, k0.z), k0.z)
+        if zone != D_FARM { put(mut c, M_TRAFFIC_LIGHT, at, yaw, ONE, hex(3820364), 0); wall(mut p, at.add(v3(0.0, 1.8, 0.0)), v3(0.08, 1.8, 0.08), yaw, TAG_NOCLIMB | TAG_THIN) }
+    }
+}
+/// The Underline: a sunken street with market stalls, moving walkways and bridge decks.
+priv fn underline(mut c: City, mut p: Phys, seed: u32) {
+    for axis in 0..2u64 {
+        let k: f32 = LOW_A + 2.0
+        while k < LOW_B {
+            let mid = k + 4.0; let on_x = axis == 0; let at = if on_x { v3(mid, 0.0, LOW_Z) } else { v3(LOW_X, 0.0, mid) }
+            let hub = fabs(mid - (if on_x { LOW_X } else { LOW_Z })) < TRENCH + 0.5
+            let depth = 0.0 - fmin(ground(at.x - (if on_x { 4.0f32 } else { 0.0f32 }), at.z - (if on_x { 0.0f32 } else { 4.0f32 })), ground(at.x + (if on_x { 4.0f32 } else { 0.0f32 }), at.z + (if on_x { 0.0f32 } else { 4.0f32 })))
+            let along = if on_x { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }; let side = if on_x { v3(0.0, 0.0, 1.0) } else { v3(1.0, 0.0, 0.0) }
+            let road = fabs(mid / PITCH - (mid / PITCH + 0.5).floor()) * PITCH < 9.0
+            for s in [-1.0f32, 1.0f32] {
+                if hub { continue }
+                let w = at.mad(side, s * (TRENCH + 0.2)); let sz = if on_x { v3(8.0, depth + 0.5, 0.45) } else { v3(0.45, depth + 0.5, 8.0) }
+                if depth > 0.1 { block(mut c, mut p, v3(w.x, 0.0 - depth - 0.4, w.z), sz, 0.0, hex(11907992), hex(9211020), MAT_BRICK) }
+                if !road { let rl = at.mad(side, s * (TRENCH + 0.3)).add(v3(0.0, 0.15, 0.0)); let fs = if on_x { v3(8.0, 0.9, 0.12) } else { v3(0.12, 0.9, 8.0) }; block(mut c, mut p, rl, fs, 0.0, hex(3820364), hex(16766720), 0, TAG_RAIL) }
+                if depth > 6.5 && pick(seed, k.to_u32() + axis.to_u32() * 2000 + (if s > 0.0 { 1u32 } else { 0u32 }), 3) != 0 && !road { let y = if on_x { if s > 0.0 { 0.0f32 } else { 3.1415927f32 } } else { if s > 0.0 { 1.5707963f32 } else { -1.5707963f32 } }; stall(mut c, mut p, at.mad(side, s * (TRENCH - 1.0)).add(v3(0.0, DEEP + 0.0, 0.0)), y, seed + k.to_u32(), D_UNDER, pick(seed, k.to_u32(), 2) == 0) }
+                if depth > 5.0 && !road && ((k / 8.0).to_u64() + (if s > 0.0 { 1u64 } else { 0u64 })) % 3 == 0 { climbable(mut c, mut p, v3(w.x, 0.0 - depth, w.z).mad(side, s * -0.24), if on_x { if s > 0.0 { 0.0f32 } else { 3.1415927f32 } } else { if s > 0.0 { 1.5707963f32 } else { -1.5707963f32 } }, depth + 0.9, false, hex(16757504)) }
+                if depth > 5.0 { put(mut c, M_U_BOX, at.mad(side, s * (TRENCH - 0.1)).add(v3(0.0, -2.2, 0.0)), 0.0, if on_x { v3(7.0, 0.14, 0.12) } else { v3(0.12, 0.14, 7.0) }, pop_c(k.to_u32()), 0, MAT_GLOW); tune(mut c, 2.4, 0.0, 0.0, 0.0) }
+            }
+            if depth > 5.0 && !hub && pick(seed, k.to_u32() + axis.to_u32() * 991, 3) == 0 && !road { let r = at.add(v3(0.0, -0.15, 0.0)); let sz = if on_x { v3(8.0, 0.3, TRENCH * 2.0 + 0.6) } else { v3(TRENCH * 2.0 + 0.6, 0.3, 8.0) }; put(mut c, M_U_BOX, r, 0.0, sz, hex(12565942), hex(10526880), MAT_BRICK); wall(mut p, r, sz.mul(0.5), 0.0) }
+            let _ = along
+            k = k + 8.0
+        }
+        for n in 3..10u64 { let k2 = n.to_f32() * PITCH; if ground(if axis == 0 { k2 } else { LOW_X }, if axis == 0 { LOW_Z } else { k2 }) > -0.2 { continue }; let at = if axis == 0 { v3(k2, -0.4, LOW_Z) } else { v3(LOW_X, -0.4, k2) }; let sz = if axis == 0 { v3(22.0, 0.8, 13.2) } else { v3(13.2, 0.8, 22.0) }; put(mut c, M_U_BOX, at.add(v3(0.0, 0.0, 0.0)), 0.0, sz, hex(4803149), hex(4803149)); wall(mut p, at, sz.mul(0.5), 0.0); for s in [-1.0f32, 1.0f32] { let rl = if axis == 0 { v3(k2 + s * 10.7, 0.0, LOW_Z) } else { v3(LOW_X, 0.0, k2 + s * 10.7) }; block(mut c, mut p, rl, if axis == 0 { v3(0.2, 0.9, 13.0) } else { v3(13.0, 0.9, 0.2) }, 0.0, hex(16766720), 0, 0, TAG_RAIL) } }
+    }
+    for i in 0..4u64 { let a = v3(LOW_X + (if i < 2 { 1.0f32 } else { -1.0f32 }) * (TRENCH - 1.3), DEEP, LOW_Z + (if i % 2 == 0 { 1.0f32 } else { -1.0f32 }) * (TRENCH - 1.3)); prop(mut c, mut p, M_PLANTER, a, 0.0, pop_c(i.to_u32()), hex(16766720)) }
+    stop(mut c, v3(LOW_X, DEEP + 0.05, LOW_Z), 0.0, S_STALL, D_UNDER, seed)
+}
+priv fn waterfront(mut c: City, mut p: Phys, seed: u32) {
+    wall(mut p, v3(576.0, -4.15, QUAY - 0.5), v3(760.0, 4.2, 0.6), 0.0); put(mut c, M_U_BOX, v3(576.0, -4.0, QUAY - 0.4), 0.0, v3(1520.0, 8.36, 1.0), hex(12565942), hex(10526880), MAT_BRICK)
+    for i in 0..7u32 {
+        let x = 250.0 + 130.0 * i.to_f32(); let l: f32 = 34.0 + 22.0 * rnd(seed, i); block(mut c, mut p, v3(x, -0.35, QUAY + l * 0.5), v3(5.0, 0.45, l), 0.0, hex(12157531), hex(9067089), MAT_PLANK)
+        for q in 0..(l / 7.0).to_u64() { for s in [-1.0f32, 1.0f32] { put(mut c, M_U_CYL, v3(x + 2.6 * s, -2.4, QUAY + 3.0 + 7.0 * q.to_f32()), 0.0, v3(0.4, 7.0, 0.4), hex(7951688), 0); wall(mut p, v3(x + 2.6 * s, -2.4, QUAY + 3.0 + 7.0 * q.to_f32()), v3(0.18, 3.5, 0.18), 0.0) } }
+        stop(mut c, v3(x, 0.15, QUAY + l - 3.0), 3.14, S_DOCK, D_HARBOR, seed + i); climbable(mut c, mut p, v3(x, -4.0, QUAY + l + 0.05), 3.1415927, 4.0, false, hex(16757504))
+        if i % 2 == 0 { put(mut c, M_BOAT, v3(x + 5.0, -1.5, QUAY + l * 0.6), 0.2, ONE, pop_c(seed + i), hex(16448250)) }
+    }
+    let s = v3(700.0, -1.5, QUAY + 58.0); put(mut c, M_SHIP, s, 1.5707963, ONE, hex(2976335), hex(12662594)); wall(mut p, s.add(v3(0.0, 2.6, 0.0)), v3(27.0, 4.4, 7.0), 0.0); wall(mut p, s.add(v3(25.0, 11.4, 0.0)), v3(4.2, 5.6, 6.0), 0.0)
+    for i in 0..5u32 { for q in 0..2u32 { boxes(mut c, mut p, v3(s.x - 20.0 + 8.0 * i.to_f32(), 5.5, s.z - 3.2 + 6.4 * q.to_f32()), 1.5707963, seed + i * 2 + q, 1 + pick(seed, i + q * 9, 3).to_u64()) } }
+    block(mut c, mut p, v3(676.0, 0.0, QUAY + 25.0), v3(4.0, 0.3, 54.0), 0.0, hex(16757504), 0, MAT_PLANK); climbable(mut c, mut p, v3(676.0, 0.2, QUAY + 51.0), 0.0, 6.8, false, hex(16731469)); stop(mut c, s.add(v3(12.0, 7.1, 0.0)), 0.0, S_DOCK, D_HARBOR, seed + 90)
+    // Lighthouse on the eastern mole.
+    let l = v3(1010.0, 0.0, QUAY + 46.0); block(mut c, mut p, v3(1010.0, -6.0, QUAY + 26.0), v3(8.0, 6.1, 56.0), 0.0, hex(12565942), hex(10526880), MAT_BRICK)
+    for i in 0..6u64 { put(mut c, M_U_CYL, l.add(v3(0.0, 2.0 + 4.0 * i.to_f32(), 0.0)), 0.0, v3(6.4 - 0.45 * i.to_f32(), 4.0, 6.4 - 0.45 * i.to_f32()), if i % 2 == 0 { hex(16448250) } else { hex(16731469) }, 0) }; wall(mut p, l.add(v3(0.0, 12.0, 0.0)), v3(2.1, 12.0, 2.1), 0.0); put(mut c, M_U_CYL, l.add(v3(0.0, 24.1, 0.0)), 0.0, v3(6.4, 0.3, 6.4), hex(3820364), 0); wall(mut p, l.add(v3(0.0, 24.1, 0.0)), v3(2.8, 0.15, 2.8), 0.0); put(mut c, M_U_CYL, l.add(v3(0.0, 25.6, 0.0)), 0.0, v3(2.4, 2.8, 2.4), hex(16774630), 0, MAT_GLOW); tune(mut c, 5.0, 0.0, 0.0, 0.0); wall(mut p, l.add(v3(0.0, 25.6, 0.0)), v3(1.0, 1.4, 1.0), 0.0); put(mut c, M_U_CONE, l.add(v3(0.0, 27.9, 0.0)), 0.0, v3(3.6, 2.0, 3.6), hex(16731469), 0); climbable(mut c, mut p, l.add(v3(0.0, 0.1, -3.15)), 0.0, 24.2, false, hex(16757504)); stop(mut c, l.add(v3(0.0, 24.3, 2.2)), 0.0, S_TOWER, D_HARBOR, seed + 91)
+}
+priv fn summit(mut c: City, mut p: Phys, seed: u32) {
+    let f = v3(HILL_X, 0.0, HILL_Z); let y = ground(f.x, f.z) + 0.1; house(mut c, mut p, v3(f.x, y, f.z), 3.1415927, 4242, D_HILL); c.stops[c.nstop - 2].kind = S_CABIN
+    for i in 0..14u32 { let a = i.to_f32() * 0.449; let x = f.x + 20.0 * a.cos(); let z = f.z + 20.0 * a.sin(); plant(mut c, M_PINE, v3(x, ground(x, z) - 0.2, z), seed + i, 1.3) }
+    // Cable car from the foot of the hill to the summit.
+    let a = v3(410.0, ground(410.0, 330.0) + 0.3, 330.0); let b = v3(f.x + 14.0, y + 0.6, f.z + 12.0)
+    for t in [a, b] { block(mut c, mut p, t.add(v3(0.0, -2.0, 0.0)), v3(7.0, 2.0, 7.0), 0.0, hex(12565942), hex(16731469), MAT_BRICK); for s in [-1.0f32, 1.0f32] { put(mut c, M_U_BOX, t.add(v3(3.2 * s, 2.6, 3.2)), 0.0, v3(0.4, 5.2, 0.4), hex(16731469), 0) }; put(mut c, M_U_BOX, t.add(v3(0.0, 5.2, 0.0)), 0.0, v3(8.0, 0.3, 8.0), hex(16731469), 0); stop(mut c, t.add(v3(2.4, 0.1, 2.4)), 0.0, S_YARD, D_HILL, seed + 7) }
+    lift(mut c, a.add(v3(0.0, 0.15, 0.0)), b.add(v3(0.0, 0.15, 0.0)), v3(0.95, 0.10, 1.05), 64.0, 0.0, 1); lift(mut c, a.add(v3(0.0, 0.15, 0.0)), b.add(v3(0.0, 0.15, 0.0)), v3(0.95, 0.10, 1.05), 64.0, 0.5, 1)
+}
+/// The courier depot in Suburbia's south, home of the player's company.
+pub const HQ_I: u64 = 6
+pub const HQ_J: u64 = 4
+priv fn back(m: V3, x: f32, y: f32, z: f32) -> V3 { v3(m.x - x, m.y + y, m.z - z) }
+priv fn depot(mut c: City, mut p: Phys, m: V3) {
+    put(mut c, M_U_BOX, m.add(v3(0.0, -0.052, 0.0)), 0.0, v3(74.0, 0.12, 74.0), hex(14799028), hex(12958108), MAT_BRICK)
+    let w = back(m, 0.0, 0.0, 16.0); block(mut c, mut p, w, v3(44.0, 8.0, 24.0), 0.0, hex(16757504), hex(3820364), MAT_PLANK)
+    for i in 0..5u64 { let u = -17.0 + 8.5 * i.to_f32(); put(mut c, M_GARAGE_DOOR, back(w, u, 0.0, -12.0), 3.1415927, v3(1.7, 1.5, 1.0), if i % 2 == 0 { hex(3820364) } else { hex(16448250) }, 0) }
+    put(mut c, M_U_BOX, back(w, 0.0, 6.0, -12.15), 3.1415927, v3(26.0, 2.6, 0.1), hex(3820364), hex(16757504), MAT_SIGN); tune(mut c, 63.0, 2.0, 0.0, 0.0)
+    parapet(mut c, mut p, back(w, 0.0, 8.0, 0.0), 22.0, 12.0, hex(3820364)); climbable(mut c, mut p, back(w, 22.0, 0.1, -4.0), 1.5707963, 8.6, false, hex(3820364)); roof_junk(mut c, mut p, back(w, 0.0, 8.0, 0.0), 21.0, 11.0, 77); stop(mut c, back(w, 6.0, 8.1, 0.0), 3.1415927, S_ROOF, D_DOWNTOWN, 77)
+    // Practice yard: vault rail, steps, wall-run lane, bounce pads and a plank.
+    let y = back(m, -20.0, 0.0, -20.0); for i in 0..5u64 { block(mut c, mut p, back(y, 0.0, 0.0, 3.0 * i.to_f32()), v3(4.0, 0.7 + 0.6 * i.to_f32(), 0.8 + 0.5 * i.to_f32()), 0.0, pop_c(i.to_u32() * 3), hex(16448250), MAT_PLANK) }
+    block(mut c, mut p, back(m, -30.0, 0.0, -14.0), v3(0.5, 5.0, 16.0), 0.0, hex(8069026), hex(16448250), MAT_PLANK); prop(mut c, mut p, M_TRAMPOLINE, back(m, -12.0, 0.0, -8.0), 0.0, hex(16731469), 0, 1.2, TAG_BOUNCE); prop(mut c, mut p, M_CONTAINER, back(m, -12.0, 0.0, -26.0), 1.5707963, hex(1599688), hex(4342338)); block(mut c, mut p, back(m, -3.0, 2.5, -26.0), v3(13.0, 0.16, 0.5), 0.0, hex(11956053), 0, MAT_PLANK, TAG_RAIL); prop(mut c, mut p, M_CONTAINER, back(m, 6.0, 0.0, -26.0), 1.5707963, hex(15220250), hex(4342338))
+    climbable(mut c, mut p, back(m, -12.0, 0.0, -27.3), 3.1415927, 2.8, false, hex(16766720)); for i in 0..6u32 { loose(mut c, M_TRAFFIC_CONE, back(m, 14.0 + 3.0 * i.to_f32(), 0.0, -30.0), 0.0, hex(16740352), 0, 2.0) }; for i in 0..4u32 { loose(mut c, M_PALLET, back(m, 26.0, 0.06 + 0.15 * i.to_f32(), 0.0), 0.1 * i.to_f32(), 0, 0, 12.0) }
+    // The working half: loading bays, a belt, a forklift, and enough greenery to pass inspection.
+    for i in 0..6u64 { put(mut c, M_U_BOX, back(m, -21.25 + 8.5 * i.to_f32(), 0.008, 0.0), 0.0, v3(0.22, 0.02, 7.0), hex(16448250), 0) }; put(mut c, M_U_BOX, back(m, 0.0, 0.008, -3.6), 0.0, v3(42.7, 0.02, 0.22), hex(16757504), 0)
+    for i in 0..3u64 { prop(mut c, mut p, M_CONVEYOR, back(m, -17.0, 0.0, 2.4 - 3.0 * i.to_f32()), 0.0, hex(16757504), hex(6710886), 1.0, TAG_BELT) }; prop(mut c, mut p, M_FORKLIFT, back(m, 22.5, 0.0, -3.0), 3.6, hex(16740352), 0); boxes(mut c, mut p, back(m, 31.0, 0.0, -8.0), 0.0, 5, 2); boxes(mut c, mut p, back(m, 31.0, 0.0, -15.5), 0.0, 9, 1)
+    for i in 0..9u32 { let r = i % 3; loose(mut c, if i % 2 == 0 { M_P_CARTON } else { M_P_CRATE }, back(m, 13.6 + 1.0 * r.to_f32(), 0.44 + 0.82 * (i / 3).to_f32(), 2.6 + 0.12 * rnd(i, 4)), 0.12 * rnd(i, 7), if i % 2 == 0 { hex(14264162) } else { pop_c(i) }, hex(16757504), 5.0) }
+    for i in 0..8u32 { let z = -30.0 + 4.2 * i.to_f32(); for s in 0..2u32 { let x: f32 = if s == 0 { -35.5 } else { 35.5 }; put(mut c, M_HEDGE, back(m, x, 0.0, z), 1.5707963, v3(2.0, 1.1, 1.2), green_c(3 + i), green_c(i + s), MAT_LEAF); wall(mut p, back(m, x, 0.6, z), v3(0.45, 0.6, 2.1), 0.0) } }
+    for i in 0..4u32 { let x = if i < 2 { -30.0 + 9.0 * i.to_f32() } else { 3.0 + 9.0 * i.to_f32() }; prop(mut c, mut p, M_PLANTER, back(m, x, 0.0, -34.5), 0.0, if i % 2 == 0 { hex(16740352) } else { hex(696218) }, hex(14737632), 1.5) }; tree(mut c, mut p, back(m, 27.0, 0.0, 2.0), 4, 1.2); tree(mut c, mut p, back(m, -28.0, 0.0, 1.0), 9, 1.3); prop(mut c, mut p, M_BENCH, back(m, 25.0, 0.0, -4.0), 3.7, hex(3820364), 0)
+    for i in 0..2u32 { let x: f32 = if i == 0 { -24.0 } else { 24.0 }; put(mut c, M_STREET_LAMP, back(m, x, 0.0, -6.0), 0.0, ONE, hex(3820364), hex(16766720)); wall(mut p, back(m, x, 2.2, -6.0), v3(0.08, 2.2, 0.08), 0.0, TAG_NOCLIMB | TAG_THIN) }
+    c.hq = back(m, 8.0, 0.1, -8.0); stop(mut c, back(m, 8.0, 0.1, -2.0), 3.1415927, S_DOCK, D_DOWNTOWN, 1)
+}
+/// Build everything. Deterministic for a seed.
+pub fn build_city(mut c: City, mut p: Phys, seed: u32) {
+    for j in 0..ROWS { for i in 0..COLS {
+        let zone = block_kind(i, j); let m0 = v3((i.to_f32() + 0.5) * PITCH, 0.0, (j.to_f32() + 0.5) * PITCH); let m = v3(m0.x, 0.15, m0.z); let s = hash2(seed + i.to_u32(), j.to_u32() + 77) % 100000
+        let split = (i == 5 && j >= 3 && j < 9) || (j == 6 && i >= 3 && i < 9)
+        if i == HQ_I && j == HQ_J { depot(mut c, mut p, m) }
+        else if split { quads(mut c, mut p, m, s, if zone == D_NEON { D_NEON } else { D_DOWNTOWN }, true) }
+        else if zone == D_DOWNTOWN { if pick(s, 9, 6) == 0 { plaza(mut c, mut p, m, s, zone) } else { quads(mut c, mut p, m, s, zone, false) } }
+        else if zone == D_SUBURB { suburb(mut c, mut p, m, s, zone) } else if zone == D_INDUSTRY { industry(mut c, mut p, m, s, zone) } else if zone == D_CAMPUS { campus(mut c, mut p, m, s, zone) } else if zone == D_NEON { neon(mut c, mut p, m, s, zone) }
+        else if zone == D_LUX { if hill(m.x, m.z) > 1.0 { heights(mut c, mut p, m0, s, D_LUX) } else { villa(mut c, mut p, m, s, zone) } } else if zone == D_HARBOR { dockland(mut c, mut p, m, i, j, s) } else if zone == D_HILL { heights(mut c, mut p, m0, s, zone) } else { if hill(m.x, m.z) > 1.0 { heights(mut c, mut p, m0, s, D_FARM) } else { farm(mut c, mut p, m, s, zone) } }
+        kerbside(mut c, mut p, m0, zone, s)
+    } }
+    underline(mut c, mut p, seed); waterfront(mut c, mut p, seed); summit(mut c, mut p, seed)
+    // Soft edge of the world: tall hedges.
+    for i in 0..24u64 { let k = 24.0 + 48.0 * i.to_f32(); for w in [v3(k, 0.0, -13.0), v3(k + 0.0, 0.0, -13.0)] { wall(mut p, w.add(v3(0.0, hill(w.x, w.z) + 8.0, 0.0)), v3(24.5, 14.0, 0.8), 0.0, TAG_NOCLIMB) }; for x in [-13.0f32, EAST + 13.0] { if k < QUAY { wall(mut p, v3(x, hill(x, k) + 8.0, k), v3(0.8, 14.0, 24.5), 0.0, TAG_NOCLIMB) } } }
+    for i in 0..150u32 { let t = i.to_f32() * 7.8; if t < EAST { let y = hill(t, -13.0); put(mut c, M_HEDGE, v3(t, y - 0.3, -13.0), 0.0, v3(4.1, 2.6, 2.0), hex(5148239), hex(6991450), MAT_LEAF) }; if t < QUAY { for x in [-13.0f32, EAST + 13.0] { put(mut c, M_HEDGE, v3(x, hill(x, t) - 0.3, t), 1.5708, v3(4.1, 2.6, 2.0), hex(5148239), hex(6991450), MAT_LEAF) } } }
+}

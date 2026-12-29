@@ -1,0 +1,51 @@
+# metric | thresholds | names (one per threshold)
+deliveries | 1 5 10 25 50 100 250 500 1000 2500 | First Doorbell; Getting the Hang; Double Digits; Quarter Century; Half a Hundred; Centurion of Cardboard; Knows Every Dog; Five Hundred Knocks; The Thousandth Door; Is This All There Is (No)
+perfect | 1 5 15 40 100 250 500 | Not a Scratch; Soft Hands; Kid Gloves; White Glove Service; Untouchable; Bubble-Wrapped Soul; The Gentle Legend
+wrecked | 1 5 15 40 100 | Oops; Percussive Logistics; Some Assembly Required; Demolition Dispatch; Agent of Entropy
+fast | 1 10 30 80 200 400 | Quick Sticks; Overnight, But Now; Ahead of the Clock; Before You Ordered It; Causality Violation; Yesterday Delivery
+late | 1 10 40 | Fashionably Late; Geological Delivery; It'll Get There
+earned | 100 1000 5000 25000 100000 500000 2000000 10000000 | Lunch Money; Rent Is Paid; Landlord Hates This; Comfortable Shoes; Six Figures, One Knee; Half a Million Cardboard; Multi-Parcel-Millionaire; Logistics Oligarch
+distance | 1 10 42 100 250 500 1000 | Round the Block; Ten K; Accidental Marathon; Worn-In Soles; Provincial Explorer; Atlas Shrugged It Off; To the Moon, Eventually
+airtime | 10 60 300 900 3600 | Lift-Off; A Minute Aloft; Frequent Faller; Gravity's Penpal; Technically a Bird
+wallrun | 5 50 200 600 1500 | Off the Wall; Horizontal Thinking; Paint Remover; Wall Street; Gravity Is a Rumour
+vaults | 10 100 400 1200 | Hop To It; Vault Technician; Hurdle Crusher; Nothing Is in the Way
+walljumps | 5 50 200 600 | Tic; Tac; Tic-Tac-Pro; Pinball Wizardry
+rolls | 5 40 150 500 | Tuck; Roll; Rock 'n' Roll; Professional Tumbleweed
+flips | 1 25 100 400 1000 | Wheee; Flip Phone; Flippant; Olympic Courier; Centrifugal Career
+combo | 200 500 1000 2000 4000 8000 | Smooth; Smoother; Butter; Flow State; Poetry in Lycra; Unreasonable Fluency
+grapples | 1 50 250 800 | Hooked; Swing Set; Line Manager; Spider-Something (Legally Distinct)
+glides | 1 30 120 400 | Mary Would Be Proud; Brolly Good; Practically Weather; Umbrella Corporation (No)
+fall | 15 30 50 75 | That Was a Drop; Long Way Down; Terminal Politeness; Skydiver by Accident
+tumbles | 1 25 100 300 | Whoops-a-Daisy; Human Pinball; Floor Inspector; Ragdoll Emeritus
+recoveries | 1 20 80 200 | Saved It; Cat-Like; Never Touched the Ground; I Meant to Do That
+topspeed | 15 25 35 45 60 | Brisk; Illegal in a School Zone; Bicycle Goes Brrr; Windswept; Warp-ish Speed
+bikes | 1 25 100 300 | Pedal Pusher; Tour de Doorstep; Spokesperson; Wheely Committed
+motors | 1 25 100 300 | Vroom; Horsepower Couch; Fleet of One; The Van Is My Home
+carts | 1 15 60 200 | Not Leaving Without It; Aisle Be Back; Cartographer; Shopping Cart Professional
+onfoot | 1 20 80 250 | Shoe Leather; Walk the Walk; Marathon Mail; Feet First
+boats | 1 15 50 | Dampened Spirits; Any Port; Admiral of the Doorstep
+flights | 1 15 60 200 | Up; Up Again; Air Mail; Frequent Flyer
+fragile | 1 10 40 120 300 | Handle With Fear; Egg Whisperer; Porcelain Nerves; Ming the Careful; Curator of Everything
+oversized | 1 10 40 120 | Lift With Your Legs; Pivot!; PIVOT!!; Furniture Has Feelings
+liquids | 1 10 40 120 | Don't Spill; Barista's Hero; Meniscus Master; Surface Tension
+alive | 1 10 40 120 | It Moved; Dog Walker, Technically; Handler; Zookeeper of Prime
+stacks | 1 10 30 80 | Tower Block; Jenga Legal; No Visible Head; Leaning Tower of Parcels
+hot | 1 15 50 150 | Still Steaming; Hot Potato; Thermal Dynamo; Heat Death Postponed
+roofs | 1 20 80 200 | Penthouse Pigeon; Rooftop Regular; Skyline Commuter; Never Seen a Lobby
+summits | 1 5 20 50 | Cabin Fever; Altitude Attitude; Goat Approved; Everest-ish
+storms | 1 10 40 100 | Damp; Neither Rain; Nor Sleet; I Am the Storm
+nights | 1 20 80 200 | Night Shift; Moonlighting; Nocturnal; Owl Management
+customers | 5 20 50 80 100 | Making Friends; Regular Rounds; Everybody Knows Your Van; Local Celebrity; The Whole Phone Book
+fivestars | 1 20 80 200 500 | Glowing Review; Constellation; Milky Way; Galaxy Brain Service; Observable Universe
+onestars | 1 5 20 | Character Building; Reviewed; Infamous
+rides | 2 5 10 20 35 50 | Second Set of Wheels; Garage Band; Collector; Hoarder With Taste; Motor Pool; The Whole Showroom
+upgrades | 1 10 40 100 200 300 | Self-Improvement; Work in Progress; Optimised Human; Better, Faster, Boxier; Peak Courier; Nothing Left to Fix
+crew | 1 4 8 12 | You're Hired; Team Meeting; HR Nightmare; Pizza Budget Exceeded
+hubs | 1 3 6 10 | Second Location; Regional-ish; Franchise Fever; Every Corner
+auto | 100 1000 10000 100000 1000000 | It's Working Without Me; Belt and Braces; Ten Thousand Boxes; I Have Not Slept, I Do Not Need To; The Parcel Singularity
+share | 10 25 50 75 95 | On the Map; Serious Rival; Majority Shareholder; Monopoly (Not That One); One Company Town
+builds | 1 5 15 | Frankensteiner; Mad Mechanic; Road Legal-ish
+daily | 1 7 30 | Daily Bread; Full Week; A Month of Mondays
+prestige | 1 3 5 | New Paint; Serial Rebrander; The Final Letterhead
+props | 10 100 500 | Cone of Shame; Urban Rearranger; Insurance Premium
+bonks | 1 25 100 | Pardon Me; Excuse Me; COMING THROUGH

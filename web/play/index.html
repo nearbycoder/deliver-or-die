@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Play Deliver or Die</title>
+<meta name="description" content="Play Deliver or Die in your browser. No account, no download.">
+<link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="manifest" href="../app.webmanifest"><meta name="theme-color" content="#17130f">
+<link rel="stylesheet" href="../fonts.css"><link rel="stylesheet" href="game-style.css">
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+<div id="hud" aria-hidden="true">
+  <div id="pins"></div>
+  <section id="jobs"></section>
+  <div id="corner"><div id="purse"><b id="cash">$0</b><span id="lvl"><i id="level">1</i></span></div><div id="when"><span id="clock"></span><span id="zone"></span></div></div>
+  <div id="mode"></div><div id="event"></div><div id="banner" role="status"></div>
+  <div id="vote"></div><div id="hint"></div>
+  <div id="moves"></div><div id="chain"></div>
+  <div id="stam"><i></i></div><div id="aim"><i></i></div>
+  <div id="prompts"></div>
+  <canvas id="mini" width="300" height="300"></canvas><div id="speed"></div>
+  <div id="toasts" role="status"></div>
+  <aside id="receipt"></aside>
+  <pre id="perf"></pre>
+</div>
+<div id="touch"><div class="stick"><i></i></div><div class="pad"><button data-hold="throw">Throw</button><button data-hold="grab">Grab</button><button data-hold="use">Use</button><button data-hold="sprint">Run</button><button data-hold="crouch">Slide</button><button data-hold="jump" class="big">Jump</button></div><div class="top"><button data-hold="menu">Clipboard</button><button data-hold="summon">Ride</button><button data-hold="stow">Bag</button><button data-hold="grapple">Hook</button></div></div>
+<div id="film"><b></b><span></span><nav></nav></div>
+<section id="menu" aria-label="Clipboard"><header><nav id="menu-tabs"></nav><b id="menu-cash"></b><button data-do="close" class="x" aria-label="Close">Close</button></header><div id="menu-body"></div></section>
+<section id="title"><div class="lock"><h1><span>Deliver</span><i>or</i><span>Die</span></h1></div><nav id="title-nav"></nav><p id="title-note"></p></section>
+<section id="boot"><div class="lock"><h1><span>Deliver</span><i>or</i><span>Die</span></h1></div><div class="load"><i></i></div><p id="boot-text">Sorting the post</p></section>
+<section id="oops"><div><h2></h2><p></p><nav></nav></div></section>
+<script type="module" src="game.js"></script>
+</body>
+</html>

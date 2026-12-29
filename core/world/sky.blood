@@ -1,0 +1,41 @@
+/// Weather, time of day and city events. Everything is announced before it bites.
+namespace dod
+
+pub const CLEAR: u32 = 0
+pub const CLOUDY: u32 = 1
+pub const SHOWER: u32 = 2
+pub const STORM: u32 = 3
+pub const MIST: u32 = 4
+pub fn start_event(mut w: World, id: u32) {
+    w.sky.event = id + 1; w.sky.ev_t = EVENT_SECS[id.to_u64()]; w.sky.ev_warn = 6.0 + up(w, U_WEATHER); let z = EVENT_ZONE[id.to_u64()]; let at = w.hero.p
+    if z < 99 { let bd: f32 = 1000000.0; for i in 0..w.city.nstop { let s = w.city.stops[i]; if s.zone == z && s.p.gap(w.hero.p) < bd { bd = s.p.gap(w.hero.p); at = s.p } } }
+    w.sky.ev_at = at; note(mut w, N_EVENT, id, w.sky.ev_warn); let p = w.hero.p; sfx(mut w, X_WARN, p, 0.6, 1.0)
+}
+pub fn step_sky(mut w: World, dt: f32) {
+    let old = w.sky.hour; w.sky.hour = (old + dt * 24.0 / 1320.0) % 24.0; if w.sky.hour < old { w.sky.day = w.sky.day + 1 }
+    w.sky.next = w.sky.next - dt; w.sky.want_t = fmax(0.0, w.sky.want_t - dt)
+    if w.sky.next <= 0.0 { let r = rnd(w.tick, 31); w.sky.kind = if r < 0.46 { CLEAR } else if r < 0.72 { CLOUDY } else if r < 0.86 { SHOWER } else if r < 0.92 { MIST } else { STORM }; w.sky.next = 110.0 + rnd(w.tick, 32) * 160.0 }
+    let chaos = w.jobs.mode == MODE_CHAOS
+    // Event life cycle: warning, effect, fade.
+    if w.sky.event != 0 {
+        if w.sky.ev_warn > 0.0 { w.sky.ev_warn = w.sky.ev_warn - dt } else { w.sky.ev_t = w.sky.ev_t - dt; if w.sky.ev_t <= 0.0 { w.sky.event = 0; w.sky.ev_next = (if chaos { 5.0f32 } else { 55.0f32 }) + rnd(w.tick, 33) * (if chaos { 8.0f32 } else { 80.0f32 }) } }
+    } else if w.calm == 0 && w.prog.tutorial >= 4 { w.sky.ev_next = w.sky.ev_next - dt; if w.sky.ev_next <= 0.0 { let e = pick(w.tick, 34, EVENTS); let z = EVENT_ZONE[e.to_u64()]; let here = district_at(w.hero.p); if z == 99 || z == here || rnd(w.tick, 35) < 0.25 { start_event(mut w, e) } else { w.sky.ev_next = 1.0 } } }
+    let live = w.sky.event != 0 && w.sky.ev_warn <= 0.0; let ek = if live { EVENT_KIND[(w.sky.event - 1).to_u64()] } else { 0 }; let zoned = live && EVENT_ZONE[(w.sky.event - 1).to_u64()] < 99; let near = if zoned { 1.0 - smooth(150.0, 280.0, w.sky.ev_at.gap(w.hero.p)) } else { 1.0 }
+    let moon = false; for j in 0..ACTIVE { if w.jobs.act[j].live != 0 { let t = w.jobs.act[j].twist; if t == T_MOON { moon = true } } }
+    for k in 0..32u64 { let t = if k == ek.to_u64() && live { near * fmin(1.0, w.sky.ev_t * 0.3) } else { 0.0 }; w.sky.force[k] = toward(w.sky.force[k], t, dt * 0.35) }
+    for j in 0..ACTIVE { if w.jobs.act[j].live == 0 { continue }; let t = w.jobs.act[j].twist; let k = if t == T_WIND { E_WIND } else if t == T_JAM { E_JAM } else if t == T_CROWD { E_MARATHON } else if t == T_BOUNCE { E_BOUNCE } else { 0 }; if k > 0 { w.sky.force[k.to_u64()] = fmax(w.sky.force[k.to_u64()], 0.8) } }
+    if moon { w.sky.force[E_LOWGRAV.to_u64()] = 1.0 }
+    let kind = if w.sky.want_t > 0.0 { w.sky.want } else { w.sky.kind }; let f = w.sky.force[E_STORM.to_u64()]; let rain = fmax(fmax(if kind == SHOWER { 0.55 } else if kind == STORM { 1.0 } else { 0.0 }, w.sky.force[E_RAIN.to_u64()] * 0.7), f); let fog = fmax(if kind == MIST { 0.7 } else { 0.0 }, w.sky.force[E_FOG.to_u64()]); let cloud = fmax(if kind == CLEAR { 0.12 } else if kind == CLOUDY { 0.6 } else { 0.9 }, rain)
+    w.sky.rain = toward(w.sky.rain, rain, dt * 0.12); w.sky.fog = toward(w.sky.fog, fog, dt * 0.12); w.sky.cloud = toward(w.sky.cloud, cloud, dt * 0.08); let icy = w.sky.force[E_ICY.to_u64()]; let soak = fmax(w.sky.rain, w.sky.force[E_SPRINKLERS.to_u64()]); w.sky.wet = if soak > w.sky.wet { toward(w.sky.wet, soak, dt * 0.06) } else { toward(w.sky.wet, soak, dt * 0.012) }
+    w.phys.slick = 1.0 - 0.30 * w.sky.wet - 0.52 * icy; w.sky.gust = 0.5 + 0.5 * noise1(w.time * 0.35, 5); let strong = fmax(w.sky.force[E_WIND.to_u64()], fmax(f * 0.7, if kind == STORM { 0.6 } else { 0.0 })); let a = noise1(w.time * 0.02, 9) * 3.1; let high = 1.0 + smooth(8.0, 50.0, w.hero.p.y) * 0.8; w.sky.wind = v3(a.cos(), 0.0, a.sin()).mul((0.5 + strong * 9.0 * (0.35 + w.sky.gust)) * high); w.phys.wind = w.sky.wind
+    w.phys.gravity = GRAV * (1.0 - 0.62 * w.sky.force[E_LOWGRAV.to_u64()]); w.sky.power = toward(w.sky.power, 1.0 - w.sky.force[E_BLACKOUT.to_u64()], dt); w.sky.bolt = fmax(0.0, w.sky.bolt - dt * 3.0)
+    let hp = w.hero.p; if w.sky.rain > 0.8 && w.tick % 60 == 0 && rnd(w.tick, 36) < 0.10 { w.sky.bolt = 1.0; sfx(mut w, X_THUNDER, hp, 0.9, 0.8 + rnd(w.tick, 37) * 0.4) }
+    // Event dressing.
+    let t = w.tick
+    if w.sky.force[E_BALLOONS.to_u64()] > 0.3 && t % 9 == 0 { let p = hp.add(v3(rnd(t, 1) * 60.0 - 30.0, -1.0, rnd(t, 2) * 60.0 - 30.0)); puff(mut w, p, v3(w.sky.wind.x * 0.3, 1.8 + rnd(t, 3), w.sky.wind.z * 0.3), 14.0, 0.55, pop_c(t), 7) }
+    if (w.sky.force[E_PARADE.to_u64()] > 0.3 || w.sky.force[E_CONCERT.to_u64()] > 0.3) && t % 2 == 0 { let p = hp.add(v3(rnd(t, 1) * 30.0 - 15.0, 12.0, rnd(t, 2) * 30.0 - 15.0)); puff(mut w, p, v3(rnd(t, 4) * 2.0 - 1.0, -1.6, rnd(t, 5) * 2.0 - 1.0), 7.0, 0.10, pop_c(t), 2) }
+    if w.sky.force[E_METEOR.to_u64()] > 0.3 && t % 45 == 0 { let p = hp.add(v3(rnd(t, 1) * 70.0 - 35.0, 45.0, rnd(t, 2) * 70.0 - 35.0)); puff(mut w, p, v3(9.0, -30.0, 4.0), 1.5, 0.7, hex(16755251), 5); if rnd(t, 6) < 0.4 { let q = hp.add(v3(rnd(t, 1) * 60.0 - 30.0, 22.0 + rnd(t, 7) * 14.0, rnd(t, 2) * 60.0 - 30.0)); burst(mut w, q, 46, 11.0, 1.6, 0.20, pop_c(t), 5); sfx(mut w, X_POP, q, 0.8, 0.5) } }
+    if w.sky.force[E_SPRINKLERS.to_u64()] > 0.3 && t % 2 == 0 { let a2 = w.time * 2.0 + rnd(t, 1) * 0.4; let c = v3((hp.x / 9.0).floor() * 9.0 + 4.5, 0.4, (hp.z / 9.0).floor() * 9.0 + 4.5); puff(mut w, c, v3(a2.cos() * 6.0, 5.0, a2.sin() * 6.0), 1.0, 0.09, hex(13628671), 1) }
+    if w.sky.force[E_CONCERT.to_u64()] > 0.5 && t % 30 == 0 { for i in 0..PARCELS { if w.parcels[i].state == P_LOOSE && w.parcels[i].kg < 9.0 && w.phys.bodies[body_of(i)].p.gap(w.sky.ev_at) < 60.0 { let b = body_of(i); wake(mut w.phys.bodies[b]); w.phys.bodies[b].v.y = w.phys.bodies[b].v.y + 1.8 } } }
+    if w.sky.force[E_CONES.to_u64()] > 0.3 && t % 90 == 0 { let f2 = if w.hero.v.len() > 2.0 { w.hero.v.flat().unit() } else { dir(w.hero.yaw) }; let q = hp.mad(f2, 18.0).add(v3(rnd(t, 1) * 6.0 - 3.0, 0.0, rnd(t, 2) * 6.0 - 3.0)); let b = free_body(w.phys, LOOSE_BODY, LOOSE_BODY + 12); if b < BODIES && w.city.nloose < LOOSE { let n = w.city.nloose; w.city.loose[n] = Loose { p: v3(q.x, ground(q.x, q.z), q.z), mesh: M_TRAFFIC_CONE, a: hex(16740352), mass: 2.0, s: 1.0 }; w.city.nloose = n + 1 } }
+}

@@ -1,0 +1,49 @@
+# name | points   (index is the move id used by the core)
+Walk It Off | 0
+Hop | 5
+Sprint Jump | 10
+Precision Landing | 60
+Speed Vault | 40
+Kong Vault | 55
+Lazy Vault | 35
+Dash Vault | 60
+Mantle | 30
+Climb-Up | 35
+Ledge Hang | 15
+Ledge Leap | 45
+Wall Run Left | 50
+Wall Run Right | 50
+Wall Jump | 60
+Tic-Tac | 80
+Wall Climb | 35
+Slide | 20
+Slide Hop | 45
+Safety Roll | 40
+Perfect Roll | 90
+Ladder Climb | 10
+Fireman Slide | 35
+Pipe Shimmy | 15
+Rail Balance | 40
+Rail Grind | 55
+Rope Swing | 40
+Grapple Launch | 65
+Umbrella Glide | 30
+Dive Glide | 60
+Awning Bounce | 60
+Trampoline | 70
+Front Flip | 70
+Back Flip | 75
+Side Flip | 80
+Corkscrew | 110
+Double Front | 150
+Double Back | 160
+Coyote Leap | 35
+Air Dash | 45
+Roof Drop | 50
+Skydive | 120
+Swim Stroke | 5
+Dive | 50
+Car Surf | 90
+Ragdoll Recovery | 70
+Stumble Save | 40
+Belly Flop | 25

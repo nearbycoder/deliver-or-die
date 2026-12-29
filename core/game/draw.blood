@@ -1,0 +1,226 @@
+/// Turns the simulation into a list of instances for the renderer, once per displayed frame.
+namespace dod
+
+priv const FAR_LIVE: f32 = 150.0
+pub fn emit(mut w: World, i: Inst) { if w.nlive < 6000 { w.live[w.nlive.to_u64()] = i; w.nlive = w.nlive + 1 } }
+priv fn go3(mut w: World, mesh: u32, mat: u32, p: V3, q: Q, s: V3, a: u32, b: u32) { emit(mut w, inst_m(mesh, mat, p, q.m3(), s, a, b)) }
+priv fn go1(mut w: World, mesh: u32, p: V3, q: Q, s: f32, a: u32, b: u32) { emit(mut w, inst_m(mesh, 0, p, q.m3(), v3(s, s, s), a, b)) }
+priv fn dial(mut w: World, p0: f32, p1: f32, p2: f32, p3: f32) { if w.nlive > 0 { let k = (w.nlive - 1).to_u64(); w.live[k].p0 = p0; w.live[k].p1 = p1; w.live[k].p2 = p2; w.live[k].p3 = p3 } }
+priv fn dim(m: u32) -> V3 { let k = m.to_u64() * 3; v3(MESH_HALF[k], MESH_HALF[k + 1], MESH_HALF[k + 2]) }
+priv fn mid(m: u32) -> V3 { let k = m.to_u64() * 3; v3(MESH_MID[k], MESH_MID[k + 1], MESH_MID[k + 2]) }
+
+@repr(C) @derive(Copy)
+pub struct Look { pub skin: u32 = 0, pub shirt: u32 = 0, pub trim: u32 = 0, pub pants: u32 = 0, pub hair: u32 = 0, pub shoes: u32 = 0, pub body: u32 = 0, pub head: u32 = 0, pub crown: u32 = 0, pub hat: u32 = 0, pub hat_a: u32 = 0, pub pack: u32 = 0, pub tall: f32 = 1.0, pub shades: u32 = 0 }
+pub const SKINS: [u32; 8] = [16767678, 15583112, 14199906, 12749386, 10579009, 7951161, 5846332, 9133302]
+pub const HAIRS: [u32; 10] = [2826776, 5913124, 9132587, 14331784, 12536126, 14935011, 16740276, 48585, 8069026, 7356741]
+pub const CLOTHS: [u32; 12] = [3820364, 2976335, 9068111, 13415074, 5131854, 15522990, 4880520, 11550530, 6240587, 14196811, 3365992, 7951688]
+/// Draw a person. `at` is between the feet; `q` turns the whole figure.
+pub fn person(mut w: World, at: V3, q: Q, p: Pose, l: Look) {
+    let s = l.tall; let f = q.rot(v3(0.0, 0.0, -1.0)); let r = q.rot(v3(1.0, 0.0, 0.0)); let hip = at.add(q.rot(p.hip.mul(s))); let hq = q.mul(p.hq); let cq = hq.mul(p.chest); let nq = cq.mul(p.head)
+    go1(mut w, M_PELVIS, hip, hq, s, l.pants, l.pants); go1(mut w, l.body, hip, cq, s, l.shirt, l.trim)
+    let neck = hip.add(cq.rot(v3(0.0, 0.485 * s, 0.0))); go1(mut w, l.head, neck, nq, s, l.skin, l.hair)
+    if l.hat != 0 { go1(mut w, l.hat, neck, nq, s, l.hat_a, l.trim) }; if l.crown != 0 { go1(mut w, l.crown, neck, nq, s, l.hair, l.trim) }; if l.shades != 0 { go1(mut w, M_GLASSES, neck, nq, s, l.shades, 0) }
+    if l.pack != 0 { go1(mut w, M_BACKPACK, hip, cq, s, l.pack, l.trim) }
+    let sleeve = if l.body == M_DRESS { l.skin } else { l.shirt }
+    for i in 0..2u64 {
+        let d: f32 = if i == 0 { -1.0 } else { 1.0 }; let sh = hip.add(cq.rot(v3(0.21 * d * s, 0.395 * s, 0.0))); let tg = reach_to(sh, at.add(q.rot((if i == 0 { p.lh } else { p.rh }).mul(s))), 0.515 * s); let pole = q.rot(v3(p.elbow.x * d, p.elbow.y, p.elbow.z)); let e = joint(sh, tg, 0.27 * s, 0.25 * s, pole); let u = e.sub(sh).unit(); let v = tg.sub(e).unit()
+        let hint = cq.rot(v3(0.0, 0.0, -1.0)); go1(mut w, M_UPPER_ARM, sh, limb_q(u, hint), s, sleeve, l.trim); let bend = u.neg().add(v); let h2 = if bend.len2() > 0.002 { bend } else { hint }; let fq = limb_q(v, h2); go1(mut w, M_FOREARM, e, fq, s, sleeve, l.trim)
+        let m = inst_m(M_HAND, 0, tg, fq.m3(), v3(s * (if i == 0 { 1.0f32 } else { -1.0f32 }), s, s), l.skin, l.skin); emit(mut w, m)
+        let hp = hip.add(hq.rot(v3(0.10 * d * s, -0.06 * s, 0.0))); let ft = at.add(q.rot((if i == 0 { p.lf } else { p.rf }).add(v3(0.0, 0.085, 0.0)).mul(s))); let ankle = reach_to(hp, ft, 0.835 * s); let k = joint(hp, ankle, 0.42 * s, 0.42 * s, q.rot(v3(p.knee.x * (if fabs(p.knee.x) > 0.5 { 1.0f32 } else { d }), p.knee.y, p.knee.z))); let a = k.sub(hp).unit(); let b = ankle.sub(k).unit(); let front = k.sub(hp.add(ankle).mul(0.5)); let g = if front.len2() > 0.0004 { front } else { f }
+        go1(mut w, M_THIGH, hp, limb_q(a, g), s, if l.body == M_DRESS { l.skin } else { l.pants }, l.trim); go1(mut w, M_SHIN, k, limb_q(b, g), s, if l.body == M_DRESS { l.skin } else { l.pants }, l.trim); go1(mut w, M_SHOE, ankle, q.mul(if i == 0 { p.lq } else { p.rq }), s, l.shoes, hex(16448250))
+    }
+    let _ = r
+}
+priv const HAIR_MESH: [u32; 5] = [M_HAIR0, M_HAIR1, M_HAIR2, M_HAIR3, M_HAIR4]
+priv const HEAD_MESH: [u32; 3] = [M_HEAD, M_HEAD_B, M_HEAD_C]
+pub fn hero_look(w: World) -> Look {
+    let h = w.prog.hat; let back = w.back != 0 || (w.ride.on != 0 && w.ride.kind == K_JET); let motor = w.ride.on != 0 && (w.ride.kind == K_MOTO || w.ride.kind >= K_JET)
+    Look { skin: hex(SKINS[(w.prog.skin % 8).to_u64()]), shirt: w.prog.shirt, trim: w.prog.trim, pants: hex(3820364), hair: hex(HAIRS[(w.prog.hue % 10).to_u64()]), shoes: hex(16731469), body: M_TORSO, head: HEAD_MESH[(w.prog.look % 3).to_u64()], crown: if h == 0 || h == 4 { HAIR_MESH[(w.prog.hair % 5).to_u64()] } else { 0 }, hat: if motor { M_HELMET } else if h == 1 { M_CAP } else if h == 2 { M_HELMET } else if h == 3 { M_TOPHAT } else { 0 }, hat_a: w.prog.shirt, pack: if back { 0 } else { w.prog.shirt }, shades: if h == 4 { hex(2236962) } else { 0 } }
+}
+/// A stable cast member from a seed.
+pub fn cast(k: u32) -> Look {
+    let b = pick(k, 1, 7); let hd = pick(k, 2, 3); let hat = pick(k, 3, 12)
+    Look { skin: hex(SKINS[pick(k, 4, 7).to_u64()]), shirt: pop_c(k + 5), trim: hex(16117737), pants: hex(CLOTHS[pick(k, 6, 12).to_u64()]), hair: hex(HAIRS[pick(k, 7, 10).to_u64()]), shoes: hex(CLOTHS[pick(k, 8, 12).to_u64()]), body: if b < 2 && hd != 2 { M_DRESS } else if b == 2 { M_SUIT } else { M_TORSO }, head: HEAD_MESH[hd.to_u64()], crown: if hat < 3 { 0 } else { HAIR_MESH[pick(k, 9, 5).to_u64()] }, hat: if hat == 0 { M_CAP } else if hat == 1 { M_CAP } else if hat == 2 && b == 2 { M_TOPHAT } else if hat == 2 { M_HELMET } else { 0 }, hat_a: pop_c(k + 11), pack: if pick(k, 10, 6) == 0 { pop_c(k + 12) } else { 0 }, tall: 0.90 + rnd(k, 13) * 0.17, shades: if pick(k, 14, 6) == 0 { hex(2236962) } else { 0 } }
+}
+priv fn seen(w: World, p: V3, r: f32, far: f32) -> bool { let d = p.sub(w.cam.eye); let l = d.len(); if l > far { return false }; if l < 10.0 + r { return true }; d.dot(w.cam.look) > l * 0.45 - r }
+
+priv fn draw_hero(mut w: World, al: f32, dt: f32) {
+    let h = w.hero; let at = h.pp.lerp(h.p, al); let yaw = h.pyaw + wrap_pi(h.yaw - h.pyaw) * al; let base = q_yaw(yaw)
+    if h.state == H_RIDE { let b = w.phys.bodies[RIDE_BODY]; let p0 = w.ride.pp.lerp(b.p, al); let q = q_mix(w.ride.pq, b.q, al); if w.ride.kind == K_CART { at = h.pp.lerp(h.p, al) } else { at = p0.add(q.rot(w.ride.seat.add(b.off))); base = q } }
+    if h.state == H_TUMBLE { let b = w.phys.bodies[HERO_BODY]; base = q_mix(w.bpq, b.q, al); at = w.bpp.lerp(b.p, al).add(base.rot(b.off)) }
+    if w.scene == 1 { base = q_yaw(h.yaw) }
+    if w.pose_state != h.state { w.pose_from = w.pose; w.pose_t = 0.0; w.pose_state = h.state }
+    w.pose_t = w.pose_t + dt; let v = base.inv().rot(h.v); let p = hero_pose(w, v)
+    // Hands on whatever is being carried.
+    let inv = base.inv()
+    if w.nhold > 0 && h.state != H_TUMBLE && h.state != H_PATH {
+        let i = w.hold[0].to_u64(); let pc = w.parcels[i]; let b = w.phys.bodies[body_of(i)]; let c = pc.pp.lerp(b.origin(), al); let q = q_mix(pc.pq, b.q, al).m3(); let rt = base.rot(v3(1.0, 0.0, 0.0)); let ex = fabs(q.a.dot(rt)) * pc.half.x + fabs(q.c.dot(rt)) * pc.half.z; let l = inv.rot(c.sub(at)); let over = l.y > 1.5; let g = fmin(ex + 0.02, if over { 0.36 } else { 0.42 }); let y = if over { l.y - pc.half.y } else { l.y - pc.half.y * 0.45 }; let z = if ex > 0.42 && !over { l.z + pc.half.z * 0.6 } else { l.z }
+        p.lh = v3(l.x - g, y, z); p.rh = v3(l.x + g, y, z); p.elbow = v3(0.55, -1.0, 0.25); if !over { p.chest = q_pitch(0.06 + 0.10 * burden(w)).mul(q_roll(0.0)) }
+        let bal = clamp(w.phys.grips[w.hold[(w.nhold - 1).to_u64()].to_u64()].strain * 1.4, 0.0, 0.5); p.chest = p.chest.mul(q_roll((w.time * 7.0).sin() * bal * 0.25))
+    } else if h.reach_t > 0.0 && h.state == H_GROUND { let l = inv.rot(h.reach.sub(at)); let k = smooth(0.0, 1.0, h.reach_t); p.rh = p.rh.lerp(v3(l.x + 0.12, l.y, l.z), k); p.lh = p.lh.lerp(v3(l.x - 0.12, l.y, l.z), k); p.chest = q_pitch(-0.35 * k).mul(p.chest) }
+    if w.scene == 1 { let l = inv.rot(w.tray.sub(at)); p.lh = v3(l.x - 0.30, l.y - 0.03, l.z); p.rh = v3(l.x + 0.30, l.y - 0.03, l.z); p.elbow = v3(1.0, -0.6, 0.1); let sway = clamp(l.x, -0.5, 0.5); p.hip.x = p.hip.x + sway * 0.45; p.chest = q_roll(sway * -0.35); p.head = q_pitch(0.45).mul(q_roll(sway * 0.3)) }
+    // Feet find the ground on slopes and steps.
+    if (h.state == H_GROUND || h.state == H_SLIDE) && w.ride.on == 0 { for i in 0..2u64 { let f = if i == 0 { p.lf } else { p.rf }; if f.y > 0.12 { continue }; let wp = at.add(base.rot(f)); let hit = ray(w.phys, wp.add(v3(0.0, 0.45, 0.0)), v3(0.0, -1.0, 0.0), 0.8, 0, 0); if hit.kind != HIT_NONE { let dy = clamp(wp.y + 0.45 - hit.t - at.y, -0.25, 0.35); if i == 0 { p.lf.y = f.y + dy } else { p.rf.y = f.y + dy }; p.hip.y = fmin(p.hip.y, 0.93 + dy) } } }
+    let k = smooth(0.0, 0.13, w.pose_t); let o = if k < 1.0 { blend(w.pose_from, p, k) } else { p }; w.pose = o
+    if w.cam.mode == 0 && w.cam.eye.dist(at.add(v3(0.0, 1.3, 0.0))) < 0.9 { return }
+    let l = hero_look(w); let sq = 1.0 - h.squash * 0.10; l.tall = 1.0; let n0 = w.nlive; person(mut w, at, base, o, l)
+    if fabs(sq - 1.0) > 0.01 { for i in n0.to_u64()..w.nlive.to_u64() { for r in 4..7u64 { w.live[i].m[r] = w.live[i].m[r] * sq }; w.live[i].m[7] = at.y + (w.live[i].m[7] - at.y) * sq } }
+    if h.state == H_GLIDE { let g = base.rot(v3(0.0, 1.86, -0.12)); go3(mut w, M_UMBRELLA, 0, at.add(g).add(v3(0.0, 0.78, 0.0)), base.mul(q_roll(0.0 - h.lean)), v3(1.0, 1.0, 1.0), w.prog.shirt, w.prog.trim) }
+    if h.rope_t > 0.0 && (h.state == H_SWING || h.rope_t > 0.0) { let a = at.add(base.rot(o.rh)); let e = a.lerp(h.rope, if h.state == H_SWING { 1.0 } else { h.rope_t }); let d = e.sub(a); let n = d.len(); if n > 0.1 { go3(mut w, M_U_CYL, 0, a.mad(d, 0.5), q_between(v3(0.0, 1.0, 0.0), d.unit()), v3(0.03, n, 0.03), hex(15907402), 0); go1(mut w, M_HOOK, e, q_between(v3(0.0, 1.0, 0.0), d.unit()), 1.0, hex(9079434), 0) } }
+    if w.ride.on != 0 && w.ride.kind == K_SKATES { for i in 0..2u64 { let f = if i == 0 { o.lf } else { o.rf }; go1(mut w, M_SKATE, at.add(base.rot(f.add(v3(0.0, 0.085, 0.0)))), base.mul(if i == 0 { o.lq } else { o.rq }), 1.0, RIDE_A[w.ride.id.to_u64()], RIDE_B[w.ride.id.to_u64()]) } }
+}
+/// A package with all its wounds. Also used by the shop windows and the replay.
+pub fn parcel_at(mut w: World, pack: u32, at: V3, q: Q, s: f32, cond: f32, wet: f32, seed: f32, fill: f32, lx: f32, lz: f32, temp: f32) {
+    let k = pack.to_u64(); let m = PACK_MESH[k]; let f = PACK_FLAGS[k]; let a = PACK_A[k]; let b = PACK_B[k]; let ice = m == M_P_ICE_SWAN; let crush = (1.0 - cond) * 0.30; let sh = if ice { v3(s * mix(0.55, 1.0, temp), s * mix(0.35, 1.0, temp), s * mix(0.55, 1.0, temp)) } else { v3(s * (1.0 + crush * 0.15), s * (1.0 - crush), s * (1.0 + crush * 0.10)) }
+    let drop = v3(0.0, (sh.y - s) * dim(m).y, 0.0); go3(mut w, m, if ice { MAT_ICE } else { MAT_PARCEL }, at.add(q.rot(drop)), q, sh, a, b); dial(mut w, 1.0 - cond, wet, seed, crush)
+    if f & F_LIQUID != 0 {
+        let d = dim(m).mul(s); let c = if f & F_HOT != 0 { hex(7029794) } else if m == M_P_BARREL { hex(9087534) } else if m == M_P_CANISTER { hex(15788258) } else { hex(5223151) }
+        if m == M_P_TANK_FRAME { go3(mut w, M_LIQUID_BOX, MAT_LIQUID, at, q, v3(d.x * 1.86, d.y * 1.80, d.z * 1.80), c, c); dial(mut w, fill * 0.82, lx * 0.5, lz * 0.5, 1.0); let t = w.time * 1.3 + seed * 6.0; let g = fmax(-0.5, fill - 1.0); go1(mut w, M_P_FISH, at.add(q.rot(v3(t.cos() * d.x * 0.5, g * d.y + (t * 1.7).sin() * d.y * 0.2 - d.y * 0.1, t.sin() * d.z * 0.4))), q.mul(q_yaw(0.0 - t + 3.14)), s * 1.7, hex(16740352), hex(16117737)) }
+        else if m == M_P_BATHTUB { go3(mut w, M_LIQUID_BOX, MAT_LIQUID, at.add(q.rot(v3(0.0, d.y * 0.16, 0.0))), q, v3(d.x * 1.45, d.y * 1.0, d.z * 1.55), c, c); dial(mut w, fill * 0.9, lx * 0.4, lz * 0.4, 0.0) }
+    }
+}
+priv fn draw_parcels(mut w: World, al: f32) {
+    for i in 0..PARCELS {
+        let p = w.parcels[i]; if p.state == P_FREE || p.state == P_GONE { continue }
+        let b = w.phys.bodies[body_of(i)]; let at = p.pp.lerp(b.origin(), al); let q = q_mix(p.pq, b.q, al); if !seen(w, at, 3.0, 260.0) { continue }
+        let j = if p.hurt > 0.0 { (w.time * 60.0).sin() * p.hurt * 0.03 } else { 0.0 }; parcel_at(mut w, p.pack, at, q.mul(q_roll(j)), p.s, p.cond, p.wet, rnd(i.to_u32() * 7 + p.pack, 3), p.fill, p.lx, p.lz, p.temp)
+        if p.state == P_LOADED { let r = v3(p.half.x * 2.0 + 0.03, p.half.y * 2.0 + 0.03, 0.06); go3(mut w, M_U_BOX, MAT_CLOTH, at, q, r, hex(16740352), hex(16740352)) }
+        if p.level > 0 { let r = v3(0.07, p.half.y * 2.0 + 0.012, p.half.z * 2.0 + 0.012); for n in 0..umin(p.level, 4).to_u64() { go3(mut w, M_U_BOX, 0, at.add(q.rot(v3((n.to_f32() - 0.5) * p.half.x * 0.6, 0.0, 0.0))), q.mul(q_yaw(0.12 * n.to_f32())), r, hex(12632256), 0) } }
+        if w.target == i.to_u32() && p.state != P_LOADED && w.nhold < 8 { let u = 0.06 * (w.time * 5.0).sin(); go3(mut w, M_CHEVRON, MAT_HOLO, at.add(v3(0.0, p.half.y + 0.30 + u, 0.0)), q_yaw(w.time * 2.0), v3(0.28, 0.28, 0.28), hex(16766720), 0) }
+    }
+}
+priv const ARMS: [f32; 8] = [0.53, 0.53, -0.53, 0.53, 0.53, -0.53, -0.53, -0.53]
+priv const BASES: [u32; 26] = [M_HAND_CART, M_P_MATTRESS, M_TRAILER, M_BENCH, M_P_BATHTUB, M_SHOPPING_CART, M_BOAT, M_P_CRATE, M_P_CRATE, M_P_SURFBOARD, M_BENCH, M_BOAT, M_TRAILER, M_GOLF_CART, M_TRAILER, M_SCAFFOLD, M_PALLET, M_TRAMPOLINE, M_P_PIANO, M_GOLF_CART, M_SCAFFOLD, M_PALLET, M_GOLF_CART, M_TRAILER, M_P_CRATE, M_GOLF_CART]
+priv const MOTORS: [u32; 13] = [M_BIKE_WHEEL, M_P_CANISTER, M_P_TOASTER, M_ROTOR, M_P_BARREL, M_ROTOR, M_AIRCON, M_P_CANISTER, M_P_CANISTER, M_P_BARREL, M_AIRCON, M_JETPACK, M_JETPACK]
+priv const DECOS: [u32; 26] = [0, 0, 0, M_P_BALL, M_P_DONUT, M_P_GNOME, M_P_FLAMINGO, M_P_DISCO, M_BILLBOARD, M_P_LAMP, M_P_TEDDY, M_PIGEON, M_TAXI_SIGN, M_P_TROPHY, M_P_POT_PLANT, M_UMBRELLA, M_P_LAMP, M_P_CHANDELIER, M_CHEVRON, M_BILLBOARD, M_U_RING, M_CAT, M_P_DONUT, M_STATUE, M_STAR, M_FERRIS_WHEEL]
+priv fn fit(mut w: World, mesh: u32, at: V3, q: Q, box: V3, a: u32, b: u32) { let d = dim(mesh); let s = v3(box.x / fmax(d.x, 0.01), box.y / fmax(d.y, 0.01), box.z / fmax(d.z, 0.01)); let c = mid(mesh); go3(mut w, mesh, 0, at.sub(q.rot(c.times(s))), q, s, a, b) }
+priv fn fit1(mut w: World, mesh: u32, at: V3, q: Q, r: f32, a: u32, b: u32) { let d = dim(mesh); let s = r / fmax(d.x, fmax(d.y, d.z)); let c = mid(mesh); go3(mut w, mesh, 0, at.sub(q.rot(c.mul(s))), q, v3(s, s, s), a, b) }
+/// The workshop vehicle: eight part choices, visibly bolted together.
+pub fn franken(mut w: World, o: V3, q: Q) {
+    let pl = w.prog.plan.to_u64() * 8; let pt = [0u64; 8]; for s in 0..8u64 { pt[s] = w.prog.parts[pl + s].to_u64() }; let a = if w.prog.livery != 0 { w.prog.livery } else { hex(16731469) }; let b = hex(16766720); let t = w.time
+    let base = BASES[pt[0]]; let c1 = pop_c(pt[0].to_u32() + 3); fit(mut w, base, o.add(q.rot(v3(0.0, 0.58, 0.0))), if base == M_P_MATTRESS || base == M_P_SURFBOARD { q } else { q }, v3(0.62, 0.20, 1.25), c1, a); go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, 0.50, 0.0))), q, v3(1.14, 0.12, 2.3), a, a)
+    go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, 0.82, -0.18))), q.mul(q_pitch(0.12)), v3(0.5, 0.5, 0.12), c1, b); go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, 0.74, -0.42))), q, v3(0.5, 0.12, 0.46), c1, b); go3(mut w, M_U_RING, 0, o.add(q.rot(v3(0.0, 1.10, -0.84))), q.mul(q_pitch(1.15)), v3(0.34, 0.8, 0.34), hex(2236962), 0)
+    let mt = pt[1]; let mm = MOTORS[mt % 13]; let mq = if mm == M_ROTOR || mm == M_BIKE_WHEEL { q.mul(q_pitch(1.5708)).mul(q_yaw(t * 20.0)) } else { q.mul(q_yaw(3.14159)) }; fit1(mut w, mm, o.add(q.rot(v3(0.0, 0.78, if mm == M_ROTOR { 1.46 } else { -1.12 }))), mq, 0.30 + 0.05 * (mt / 13).to_f32(), pop_c(mt.to_u32() + 20), hex(9079434))
+    let cg = pt[4]; let h = 0.10 + 0.03 * (cg / 4).to_f32(); for s in [-1.0f32, 1.0f32] { go3(mut w, M_U_SOFT, if cg % 3 == 0 { MAT_PLANK } else { 0 }, o.add(q.rot(v3(s * 0.62, 0.78 + h * 0.5, 0.62))), q, v3(0.05, h, 1.24), pop_c(cg.to_u32() + 41), 0) }; for z in [0.0f32, 1.24f32] { go3(mut w, M_U_SOFT, if cg % 3 == 0 { MAT_PLANK } else { 0 }, o.add(q.rot(v3(0.0, 0.78 + h * 0.5, z))), q, v3(1.24, h, 0.05), pop_c(cg.to_u32() + 41), 0) }
+    let sb = pt[5]; if sb > 0 { if sb % 5 == 1 { for s in [-1.0f32, 1.0f32] { go3(mut w, M_U_CYL, 0, o.add(q.rot(v3(s * 0.98, 0.36, 0.2))), q.mul(q_roll(1.5708)), v3(0.05, 0.6, 0.05), hex(9079434), 0); fit1(mut w, M_CASTER, o.add(q.rot(v3(s * 1.24, 0.14, 0.2))), q, 0.14, hex(2236962), 0) } } else if sb % 5 == 2 || sb % 5 == 0 { go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, 1.42, 1.26))), q.mul(q_pitch(0.25)), v3(1.5, 0.05, 0.36), pop_c(sb.to_u32() + 51), 0); for s in [-1.0f32, 1.0f32] { go3(mut w, M_U_CYL, 0, o.add(q.rot(v3(s * 0.5, 1.08, 1.26))), q, v3(0.05, 0.7, 0.05), hex(9079434), 0) } } else { go3(mut w, M_U_RING, 0, o.add(q.rot(v3(0.0, 0.98, 0.0))), q.mul(q_yaw(t * 3.0)).mul(q_pitch(t * 6.0)), v3(0.44, 1.0, 0.44), hex(16766720), 0); go3(mut w, M_U_RING, 0, o.add(q.rot(v3(0.0, 0.98, 0.0))), q.mul(q_roll(t * 5.0)), v3(0.34, 1.0, 0.34), hex(14737632), 0) } }
+    let gd = pt[6]; if gd == 5 || gd == 23 { fit1(mut w, M_ROBOT_ARM, o.add(q.rot(v3(0.44, 1.2, 0.16))), q.mul(q_yaw((t * 0.8).sin() * 0.7)), 0.55, hex(16757504), hex(3820364)) } else if gd == 18 || gd == 11 || gd == 22 { for s in [-1.0f32, 1.0f32] { go3(mut w, M_U_CONE, 0, o.add(q.rot(v3(s * 0.46, 0.72, 1.32))), q.mul(q_pitch(-1.5708)), v3(0.26, 0.4, 0.26), hex(9079434), 0) } } else if gd > 0 { fit1(mut w, [M_P_ORB, M_P_LAMP, M_ANTENNA, M_P_TOASTER, M_CHIMNEY][gd % 5], o.add(q.rot(v3(-0.46, 1.0, -0.66))), q, 0.24, pop_c(gd.to_u32() + 61), hex(16766720)) }
+    let dc = pt[7]; if DECOS[dc] != 0 { fit1(mut w, DECOS[dc], o.add(q.rot(v3(0.0, 1.02 + 0.03 * (t * 6.0).sin(), -1.18))), q, 0.24, pop_c(dc.to_u32() + 71), b) } else { for s in [-0.12f32, 0.12f32] { go3(mut w, M_U_BOX, 0, o.add(q.rot(v3(s, 0.572, 0.0))), q, v3(0.09, 0.01, 2.32), b, 0) } }
+    if dc == 20 { go3(mut w, M_U_BOX, MAT_GLOW, o.add(q.rot(v3(0.0, 0.40, 0.0))), q, v3(1.0, 0.03, 2.0), hex(4252927), 0); dial(mut w, 3.0, 0.0, 0.0, 0.0) }
+}
+priv const WHEELS: [u32; 26] = [M_CASTER, M_CASTER, M_BIKE_WHEEL, M_CASTER, M_FAT_WHEEL, M_FAT_WHEEL, M_CAR_WHEEL, M_BIKE_WHEEL, M_CAR_WHEEL, M_CAR_WHEEL, M_FAT_WHEEL, M_CAR_WHEEL, M_CASTER, M_CAR_WHEEL, M_CAR_WHEEL, M_FAT_WHEEL, M_CAR_WHEEL, M_CAR_WHEEL, M_CASTER, M_FAT_WHEEL, M_CAR_WHEEL, M_BIKE_WHEEL, M_CAR_WHEEL, M_CAR_WHEEL, M_U_RING, M_U_RING]
+/// The flying bits of the two parcel planes: high wing, tail boom, floats and a nose with opinions.
+priv fn airframe(mut w: World, o: V3, q: Q, heavy: bool, spin: f32, a: u32, b: u32) {
+    let k = if heavy { 1.22f32 } else { 1.0f32 }; let dark = hex(2236962); let pale = hex(16117737); let y = if heavy { 0.16f32 } else { 0.26f32 }
+    go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, y, 0.0))), q, v3(1.5 * k, 0.10, 0.74 * k), a, b)
+    for s in [-1.0f32, 1.0f32] {
+        let tilt = q.mul(q_roll(s * 0.09)); go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(s * 1.32 * k, y + 0.055, 0.03))), tilt, v3(1.24 * k, 0.085, 0.64 * k), a, b); go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(s * 2.02 * k, y + 0.12, 0.06))), tilt, v3(0.26 * k, 0.09, 0.56 * k), b, a)
+        go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(s * 2.17 * k, y + 0.22, 0.12))), q.mul(q_roll(s * -0.25)), v3(0.05, 0.28 * k, 0.38 * k), b, a); go3(mut w, M_U_BOX, 0, o.add(q.rot(v3(s * 0.98 * k, y + 0.085, 0.03))), tilt, v3(0.16, 0.05, 0.645 * k), pale, 0)
+        let top = v3(s * 0.92 * k, y, 0.0); let low = v3(s * 0.22, y - 0.42, 0.0); let d = top.sub(low); go3(mut w, M_U_CYL, 0, o.add(q.rot(low.mad(d, 0.5))), q.mul(q_between(v3(0.0, 1.0, 0.0), d.unit())), v3(0.045, d.len(), 0.045), dark, 0)
+    }
+    go3(mut w, M_U_BALL, 0, o.add(q.rot(v3(0.0, y - 0.14, -0.62 * k))), q, v3(0.46 * k, 0.40 * k, 0.86 * k), a, b); go3(mut w, M_U_BALL, 0, o.add(q.rot(v3(0.0, y - 0.02, -0.66 * k))), q, v3(0.34 * k, 0.32 * k, 0.48 * k), hex(1713980), 0)
+    go3(mut w, M_U_CYL, 0, o.add(q.rot(v3(0.0, y - 0.10, 1.04 * k))), q.mul(q_pitch(1.5708)), v3(0.13 * k, 1.9 * k, 0.13 * k), a, 0); let tz = 1.88 * k
+    go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(0.0, y - 0.08, tz))), q, v3(1.28 * k, 0.06, 0.34 * k), a, b); for s in [-0.62f32, 0.62f32] { go3(mut w, M_U_SOFT, 0, o.add(q.rot(v3(s * k, y + 0.12, tz + 0.05))), q.mul(q_pitch(-0.2)), v3(0.055, 0.46 * k, 0.32 * k), b, a) }
+    if heavy { return }
+    go3(mut w, M_U_CONE, 0, o.add(q.rot(v3(0.0, y - 0.14, -1.10))), q.mul(q_pitch(-1.5708)), v3(0.17, 0.20, 0.17), pale, 0); go1(mut w, M_ROTOR, o.add(q.rot(v3(0.0, y - 0.14, -1.14))), q.mul(q_pitch(-1.5708)).mul(q_yaw(spin)), 1.7, dark, 0)
+}
+/// Any vehicle's bodywork at an origin: used in the world, the garage and the parade.
+pub fn ride_body(mut w: World, id: u32, o: V3, q: Q, spin: f32) {
+    let k = id.to_u64(); let kind = RIDE_KIND[k]; let m = RIDE_MESH[k]; let a = if w.prog.livery != 0 && kind != K_BIKE { w.prog.livery } else { RIDE_A[k] }; let b = RIDE_B[k]
+    if id == FRANKEN { franken(mut w, o, q); return }
+    if kind == K_SKATES { return }
+    go1(mut w, m, o, q, 1.0, a, b)
+    if m == M_DRONE { for i in 0..4u64 { go1(mut w, M_ROTOR, o.add(q.rot(v3(ARMS[i * 2], 0.10, ARMS[i * 2 + 1]))), q.mul(q_yaw(spin * (if i % 2 == 0 { 1.0f32 } else { -1.0f32 }))), 1.15, hex(2236962), 0) } }
+    if kind == K_PLANE { airframe(mut w, o, q, m == M_JETPACK, spin, a, b) }
+}
+priv fn draw_ride(mut w: World, al: f32) {
+    if w.ride.live == 0 { return }
+    let b = w.phys.bodies[RIDE_BODY]; let q = q_mix(w.ride.pq, b.q, al); let o = w.ride.pp.lerp(b.p, al).add(q.rot(b.off)); if !seen(w, o, 6.0, 300.0) { return }
+    ride_body(mut w, w.ride.id, o, q, w.time * 40.0)
+    let fr = w.ride.id == FRANKEN; let wp = w.prog.parts[w.prog.plan.to_u64() * 8 + 2].to_u64()
+    for i in 0..w.ride.nw.to_u64() { let l = w.wheels[i]; if l.mesh == 0 { continue }; let mesh = if fr { WHEELS[wp] } else { l.mesh }; let d = dim(mesh); let s = l.r * (if fr { 0.85f32 + 0.012 * wp.to_f32() } else { 1.0f32 }) / fmax(d.y, 0.01); let at = o.add(q.rot(l.at.add(v3(0.0, l.comp, 0.0)))); let wq = q.mul(q_yaw(l.steer * w.ride.steer * 0.5)).mul(q_pitch(0.0 - l.spin % 6.2832)); let flip = if l.at.x > 0.01 { 1.0 } else { -1.0 }; go3(mut w, mesh, 0, at, if mesh == M_U_RING { q.mul(q_roll(1.5708)) } else { wq }, v3(s * l.wide * flip, s, s * flip), if fr { pop_c(wp.to_u32() + 31) } else { RIDE_B[w.ride.id.to_u64()] }, hex(14737632)) }
+}
+/// Lifts, wheels, windmills and gondolas.
+priv fn draw_lifts(mut w: World, tm: f32) {
+    for i in 0..w.city.nlift {
+        let l = w.city.lifts[i]; if l.p.gap(w.cam.eye) > 520.0 { continue }
+        if l.kind == 3 { go1(mut w, M_MILL_ROTOR, l.p, q_yaw(l.phase).mul(q_roll(tm * 0.7)), 1.0, hex(16448250), hex(16731469)); continue }
+        let p = lift_pos(l, tm)
+        if l.kind == 0 { go3(mut w, M_U_SOFT, 0, p, Q {}, l.h.mul(2.0), hex(16757504), 0); go3(mut w, M_U_BOX, MAT_GLOW, p.add(v3(0.0, 0.125, 0.0)), Q {}, v3(l.h.x * 1.5, 0.01, 0.08), hex(4252927), 0); dial(mut w, 1.5, 0.0, 0.0, 0.0); let top = l.q.y + 3.0; let len = top - p.y; if len > 0.5 { for s in [-1.0f32, 1.0f32] { go3(mut w, M_U_CYL, 0, v3(p.x + s * (l.h.x - 0.1), p.y + len * 0.5, p.z), Q {}, v3(0.04, len, 0.04), hex(6710886), 0) } } }
+        else if l.kind == 1 { go1(mut w, M_GONDOLA, p.add(v3(0.0, 2.25, 0.0)), Q {}, 1.0, pop_c(i.to_u32()), hex(16448250)) }
+        else { if l.phase == 0.0 { go1(mut w, M_FERRIS_WHEEL, l.p, q_pitch(tm / l.period * -6.2831853), 1.0, hex(16740276), hex(16448250)) }; go1(mut w, M_GONDOLA, p.add(v3(0.0, 2.25, 0.0)), Q {}, 1.0, pop_c(i.to_u32() + 4), hex(16448250)) }
+    }
+}
+priv fn draw_street(mut w: World, al: f32) {
+    let e = w.cam.eye; let night = w.sky.hour < 6.5 || w.sky.hour > 18.8
+    for i in 0..CARS { let c = w.cars[i]; if c.live == 0 { continue }; let p = c.pp.lerp(c.p, al); if !seen(w, p, 6.0, 330.0) { continue }; let y = c.pyaw + wrap_pi(c.yaw - c.pyaw) * al; let n = v3(ground(p.x + 0.8, p.z) - ground(p.x - 0.8, p.z), 0.0, ground(p.x, p.z + 0.8) - ground(p.x, p.z - 0.8)).mul(-0.62); let tilt = if fabs(n.x) + fabs(n.z) > 0.02 { q_between(v3(0.0, 1.0, 0.0), n.add(v3(0.0, 1.0, 0.0)).unit()) } else { Q {} }; let q = tilt.mul(q_yaw(y)); let mine = w.biz.gear[2] > 0 && c.mesh == M_VAN; go1(mut w, c.mesh, p, q, 1.0, if mine { w.prog.shirt } else { c.a }, if mine { w.prog.trim } else { hex(16448250) }); if c.rider != 0 { go1(mut w, M_TAXI_SIGN, p.add(q.rot(v3(0.0, 1.48, 0.1))), q, 1.0, hex(16766720), hex(2236962)) }
+        if c.mesh == M_VAN { for k in 0..4u64 { let sx: f32 = if k % 2 == 0 { -0.94 } else { 0.94 }; let sz: f32 = if k < 2 { -1.55 } else { 1.75 }; go3(mut w, M_CAR_WHEEL, 0, p.add(q.rot(v3(sx, 0.34, sz))), q.mul(q_pitch(0.0 - (c.s * c.way / 0.34) % 6.2832)), v3(if k % 2 == 0 { -1.1 } else { 1.1 }, 0.95, if k % 2 == 0 { -0.95 } else { 0.95 }), hex(2236962), hex(14737632)) } }
+        if night { let f = p.add(q.rot(v3(0.0, 0.06, -6.0))); go3(mut w, M_U_CYL, MAT_HOLO, f, q, v3(3.0, 0.02, 8.0), hex(4208160), 0); dial(mut w, 0.0, 2.0, 0.0, 0.0) } }
+    // Signals.
+    let bi = (e.x / PITCH).floor(); let bj = (e.z / PITCH).floor()
+    for a in 0..3u64 { for b in 0..3u64 { let i = bi + a.to_f32() - 1.0; let j = bj + b.to_f32() - 1.0; if i < 0.0 || j < 0.0 || i > 11.0 || j > 10.0 { continue }; if block_kind(i.to_u64(), j.to_u64()) == D_FARM { continue }; let m = v3((i + 0.5) * PITCH, 0.0, (j + 0.5) * PITCH)
+        for s in 0..4u64 { let yaw = s.to_f32() * 1.5707963; let k = m.mad(dir(yaw), 39.6).mad(right_of(yaw), 39.6); let g = ground(k.x, k.z); if g < -0.5 { continue }; let ax: u32 = if s % 2 == 0 { 1 } else { 0 }; let go = green(w, ax); let t = w.time % 26.0; let amber = !go && ((ax == 0 && t >= 11.0 && t < 12.6) || (ax == 1 && t >= 24.0)); let y: f32 = if go { 2.95 } else if amber { 3.17 } else { 3.39 }; go3(mut w, M_U_BALL, MAT_GLOW, v3(k.x, g + y, k.z).mad(dir(yaw), 0.36), Q {}, v3(0.17, 0.17, 0.10), if go { hex(4588928) } else if amber { hex(16757504) } else { hex(16722992) }, 0); dial(mut w, 4.0, 0.0, 0.0, 0.0) } } }
+    for i in 0..PEDS {
+        let a = w.peds[i]; if a.live == 0 { continue }; let p = a.pp.lerp(a.p, al); if !seen(w, p, 2.0, 120.0) { continue }; let y = a.pyaw + wrap_pi(a.yaw - a.pyaw) * al; let q = q_yaw(y)
+        if a.kind == PK_PERSON || a.kind == PK_RUNNER {
+            let l = cast(a.seed % 5000); if a.kind == PK_RUNNER { l.body = M_TORSO; l.pack = 0 }; let air = a.p.y > ground(a.p.x, a.p.z) + 0.25 && a.state != 0; let v = if a.kind == PK_RUNNER { 3.8 } else { a.v }
+            let ps = if a.state == 3 || air { let k = w.time * 12.0 + i.to_f32(); Pose { hip: v3(0.0, 0.93, 0.0), hq: q_pitch(if a.state == 3 { a.t * 5.0 * sat(1.4 - a.t) } else { 0.0 }), lh: v3(-0.45, 1.55 + 0.2 * k.sin(), 0.0), rh: v3(0.45, 1.55 + 0.2 * k.cos(), 0.0), lf: v3(-0.2, 0.2, 0.1), rf: v3(0.2, 0.25, -0.1), elbow: v3(0.8, -0.2, 0.2) } } else if a.state == 2 { let g = idle(w.time, i.to_u32()); g.rh = v3(0.34 + (w.time * 9.0).sin() * 0.09, 1.72, -0.10); g } else if a.state == 3 || a.state == 1 { stride(a.gait, 3.0, 0.0) } else { stride(a.gait * 1.1, v * 1.3, 0.0) }
+            if w.sky.rain > 0.45 && a.state == 0 && a.seed % 3 != 0 { ps.rh = v3(0.16, 1.20, -0.26); let u = p.add(q.rot(v3(0.14, 2.05, -0.22))); go3(mut w, M_UMBRELLA, 0, u, q, v3(0.62, 0.85, 0.62), pop_c(a.seed), pop_c(a.seed + 4)) }
+            person(mut w, p, q, ps, l)
+        } else { let m = if a.kind == PK_CAT { M_CAT } else if a.kind == PK_BIRD || a.kind == PK_DUCK { M_PIGEON } else { M_DOG }; let s: f32 = if a.kind == PK_GOAT { 1.35 } else if a.kind == PK_DUCK { 1.9 } else { 1.0 }; let hop = fabs((a.gait * 3.0).sin()) * 0.05 * s; let c = if a.kind == PK_GOAT || a.kind == PK_DUCK { hex(16117737) } else if a.kind == PK_BIRD { hex(9345196) } else { hex(HAIRS[pick(a.seed, 5, 6).to_u64()]) }; let fly_ = a.state == 4; go1(mut w, m, p.add(v3(0.0, hop + (if fly_ { (w.time * 30.0).sin() * 0.04 } else { 0.0f32 }), 0.0)), q.mul(q_pitch(if fly_ { 0.4 } else { (a.gait * 3.0).sin() * 0.05 })), s, c, if a.kind == PK_DUCK { hex(16757504) } else { hex(16117737) }) }
+    }
+    // Street furniture, resting or airborne.
+    for i in 0..w.city.nloose { let l = w.city.loose[i]; let far = 110.0; if l.body == 0 { if fabs(l.p.x - e.x) > far || fabs(l.p.z - e.z) > far || !seen(w, l.p, 3.0, far) { continue }; go1(mut w, l.mesh, l.p, q_yaw(l.yaw), l.s, l.a, l.b) } else { let b = w.phys.bodies[l.body.to_u64()]; let k = l.body.to_u64() - LOOSE_BODY; go1(mut w, l.mesh, w.lpp[k].lerp(b.origin(), al), q_mix(w.lpq[k], b.q, al), l.s, l.a, l.b) } }
+}
+priv fn draw_bits(mut w: World) {
+    for i in 0..FX { let b = w.bits[i]; if b.life <= 0.0 { continue }; let t = b.life / b.max; let sp = Q { x: (b.spin + b.life * 5.0).sin() * 0.5, y: (b.life * 4.0 + b.spin).sin() * 0.7, z: 0.2, w: 0.5 }.unit()
+        if b.kind == 0 || b.kind == 3 { let s = b.s * (1.0 + (1.0 - t) * 2.2); go3(mut w, M_PUFF, MAT_SMOKE, b.p, q_yaw(b.spin), v3(s, s, s), b.a, 0); dial(mut w, t * (if b.kind == 3 { 0.45f32 } else { 0.8f32 }), 0.0, 0.0, 0.0) }
+        else if b.kind == 1 { let l = 1.0 + b.v.len() * 0.12; go3(mut w, M_U_BALL, MAT_ICE, b.p, q_between(v3(0.0, 1.0, 0.0), if b.v.len2() > 0.1 { b.v.unit() } else { v3(0.0, 1.0, 0.0) }), v3(b.s * t, b.s * l * t, b.s * t), b.a, b.a) }
+        else if b.kind == 2 { go3(mut w, M_SCRAP, 0, b.p, sp, v3(b.s * 1.4, b.s * 1.4, b.s * 1.4).mul(fmin(1.0, t * 3.0)), b.a, b.a) }
+        else if b.kind == 4 || b.kind == 5 { let s = b.s * t; go3(mut w, if b.kind == 4 { M_U_BOX } else { M_PUFF }, MAT_GLOW, b.p, sp, v3(s, s, s), b.a, 0); dial(mut w, 3.5 * t, 0.0, 0.0, 0.0) }
+        else if b.kind == 6 { let s = b.s * 2.2 * fmin(1.0, t * 2.0); go1(mut w, M_STAR, b.p, q_yaw(w.time * 4.0 + b.spin), s, hex(16766720), hex(16766720)) }
+        else { go1(mut w, M_P_BALLOONS, b.p, q_yaw(b.spin), b.s, b.a, pop_c(i.to_u32())) } }
+}
+/// Where the courier should be heading for contract `j`.
+pub fn job_goal(w: World, ji: u64) -> V3 {
+    let j = w.jobs.act[ji]; if j.live == 0 { return ZERO }
+    let bd: f32 = 1000000.0; let g = w.city.stops[j.from.to_u64()].p; let loose_: u64 = PARCELS; let carried: u64 = PARCELS
+    for i in 0..PARCELS { let p = w.parcels[i]; if p.job != ji.to_u32() || p.state == P_FREE || p.state == P_GONE { continue }; if p.state == P_HELD || p.state == P_LOADED { if carried == PARCELS { carried = i } } else { let d = w.phys.bodies[body_of(i)].p.gap(w.hero.p); if d < bd { bd = d; loose_ = i } } }
+    if loose_ < PARCELS && (carried == PARCELS || bd < 14.0) { return w.phys.bodies[body_of(loose_)].p }
+    if carried < PARCELS { g = w.city.stops[j.to[w.parcels[carried].drop.to_u64()].to_u64()].p }
+    g
+}
+priv fn draw_marks(mut w: World) {
+    for ji in 0..ACTIVE {
+        let j = w.jobs.act[ji]; if j.live == 0 { continue }; let main = w.jobs.focus == ji.to_u32(); let c = [hex(16734751), hex(4252927), hex(16740276)][ji]
+        for d in 0..(j.drops + 1).to_u64() {
+            let from = d == j.drops.to_u64(); if from && j.picked != 0 { continue }; if !from && j.picked == 0 && j.drops > 1 { continue }
+            let s = w.city.stops[(if from { j.from } else { j.to[d] }).to_u64()]; if s.p.gap(w.cam.eye) > 700.0 { continue }; let open = false; if !from { for i in 0..PARCELS { let p = w.parcels[i]; if p.job == ji.to_u32() && p.drop.to_u64() == d && p.state != P_FREE && p.state != P_GONE { open = true } }; if !open { continue } }
+            let r = 2.3 + 0.12 * (w.time * 3.0).sin(); let col = if from { hex(16761370) } else { c }
+            go3(mut w, M_U_RING, MAT_HOLO, s.p.add(v3(0.0, 0.06, 0.0)), q_yaw(w.time * 0.6), v3(r * 2.0, 2.0, r * 2.0), col, 0); dial(mut w, 1.0, 0.0, 0.0, 0.0)
+            if main || j.picked == 0 { go3(mut w, M_U_CYL, MAT_HOLO, s.p.add(v3(0.0, 20.0, 0.0)), Q {}, v3(0.9, 40.0, 0.9), col, 0); dial(mut w, 0.35, 1.0, 0.0, 0.0); go3(mut w, M_CHEVRON, MAT_HOLO, s.p.add(v3(0.0, 3.1 + 0.22 * (w.time * 3.4).sin(), 0.0)), q_yaw(w.time * 1.6), v3(0.8, 0.8, 0.8), col, 0); dial(mut w, 1.0, 0.0, 0.0, 0.0) }
+            if s.p.gap(w.cam.eye) < 90.0 && !from { let l = cast(j.client * 37 + 11); let at = s.p.mad(right_of(s.yaw), 1.9).mad(dir(s.yaw), 0.2); let g = ray(w.phys, at.add(v3(0.0, 1.4, 0.0)), v3(0.0, -1.0, 0.0), 2.6, 0, 0); if g.kind != HIT_NONE { at.y = at.y + 1.4 - g.t }; let near = w.hero.p.gap(at) < 16.0; let ps = idle(w.time, j.client); if near { ps.rh = v3(0.36 + (w.time * 9.0).sin() * 0.10, 1.80, -0.06); ps.hip.y = ps.hip.y + fabs((w.time * 5.0).sin()) * 0.03 }; person(mut w, at, q_yaw(yaw_of(w.hero.p.sub(at))), ps, l) }
+        }
+    }
+    // Throw preview.
+    if w.aim > 0.02 && w.nhold > 0 { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); let m = w.parcels[i].kg; let sp = (4.0 + 13.0 * w.aim) / (1.0 + m * 0.045) * boost(w, U_GRIP).sqrt(); let v = w.cam.look.add(v3(0.0, 0.34, 0.0)).unit().mul(sp).add(w.hero.v.mul(0.8)); let p = w.phys.bodies[body_of(i)].p; for k in 0..22u32 { p = p.mad(v, 0.07); v.y = v.y + w.phys.gravity * 0.07; if p.y < ground(p.x, p.z) - 0.2 { break }; let s = 0.13 - k.to_f32() * 0.003; go3(mut w, M_U_BALL, MAT_GLOW, p, Q {}, v3(s, s, s), hex(16766720), 0); dial(mut w, 1.6, 0.0, 0.0, 0.0) } }
+    // Forecast ring under an incoming event.
+    if w.sky.event != 0 && w.sky.ev_warn > 0.0 && EVENT_ZONE[(w.sky.event - 1).to_u64()] < 99 { go3(mut w, M_U_CYL, MAT_HOLO, w.sky.ev_at.add(v3(0.0, 40.0, 0.0)), Q {}, v3(3.0, 80.0, 3.0), hex(16731469), 0); dial(mut w, 0.3, 1.0, 0.0, 0.0) }
+}
+/// Machines and crews of the player's company, seen around the depot and overhead.
+priv fn draw_company(mut w: World) {
+    let hq = w.city.hq; let t = w.time; let near = hq.gap(w.cam.eye) < 200.0; let a = w.prog.shirt; let b = w.prog.trim
+    if near {
+        let belts = umin(w.biz.gear[0], 5); let sp = 1.1 + w.biz.gear[4].to_f32() * 0.05
+        for i in 0..belts { let x = hq.x + 14.0 - 6.0 * i.to_f32(); for k in 0..3u32 { go1(mut w, M_CONVEYOR, v3(x, 0.15, hq.z - 0.6 - 3.0 * k.to_f32()), Q {}, 1.0, a, hex(6710886)) }; for k in 0..4u32 { let z = (t * sp + k.to_f32() * 2.25) % 9.0; let pk = pick((t * sp / 9.0 + k.to_f32() * 0.25).floor().to_u32() % 9973 + k * 31 + i * 7, 4, 40); if PACK_FLAGS[pk.to_u64()] & (F_ROUND | F_FLOATS) == 0 && dim(PACK_MESH[pk.to_u64()]).x * PACK_SCALE[pk.to_u64()] < 0.6 { let h = dim(PACK_MESH[pk.to_u64()]).y * PACK_SCALE[pk.to_u64()]; parcel_at(mut w, pk, v3(x, 1.03 + h, hq.z - 8.1 + z), q_yaw(k.to_f32()), PACK_SCALE[pk.to_u64()], 1.0, 0.0, 0.3, 1.0, 0.0, 0.0, 1.0) } } }
+        for i in 0..umin(w.biz.gear[1], 5) { let x = hq.x + 11.0 - 6.0 * i.to_f32(); go1(mut w, M_ROBOT_ARM, v3(x, 0.15, hq.z - 2.0), q_yaw((t * 1.3 + i.to_f32()).sin() * 1.5), 1.6, b, a) }
+        let n: u32 = 0; for i in 0..CREWS { if w.biz.crew[i].live == 0 { continue }; let p = v3(hq.x + 18.0 - 2.3 * n.to_f32(), 0.15, hq.z + 5.0 + 2.0 * rnd(n, 5)); let l = cast(w.biz.crew[i].face); l.shirt = a; l.trim = b; l.body = M_TORSO; l.hat = M_CAP; l.hat_a = a; l.crown = 0; let g = idle(t, i.to_u32()); if i % 2 == 0 { g.lh = v3(-0.20, 1.05, -0.36); g.rh = v3(0.20, 1.05, -0.36); go1(mut w, M_P_CARTON, p.add(v3(0.0, 1.12, 0.0)).mad(dir(-0.55), 0.36), q_yaw(-0.55), 0.8, hex(13207120), hex(15907402)) }; person(mut w, p, q_yaw(-0.55), g, l); n = n + 1 }
+    }
+    // Drone corridors over the rooftops.
+    for i in 0..umin(w.biz.gear[3] * 3, 24) { let per = 60.0 + rnd(i, 2) * 40.0; let u = (t / per + rnd(i, 1)) % 1.0; let s1 = pick(i + (t / per + rnd(i, 1)).floor().to_u32() % 991 * 31, 3, w.city.nstop.to_u32()); let s = w.city.stops[s1.to_u64()].p; let back = u > 0.5; let k = if back { 2.0 - u * 2.0 } else { u * 2.0 }; let p = hq.lerp(s, k).add(v3(0.0, 34.0 * (1.0 - (2.0 * k - 1.0) * (2.0 * k - 1.0)).sqrt() + 2.0, 0.0)); if !seen(w, p, 2.0, 380.0) { continue }; let y = yaw_of(if back { hq.sub(s) } else { s.sub(hq) }); let q = q_yaw(y); go1(mut w, M_DRONE, p, q, 1.0, a, b); for r in 0..4u64 { go1(mut w, M_ROTOR, p.add(q.rot(v3(ARMS[r * 2], 0.10, ARMS[r * 2 + 1]))), q_yaw(t * 45.0), 1.15, hex(2236962), 0) }; if !back { go1(mut w, M_P_CARTON, p.sub(v3(0.0, 0.42, 0.0)), q, 1.1, hex(13207120), a) } }
+}
+pub fn draw(mut w: World, al: f32, dt: f32) {
+    w.nlive = 0; let tm = w.time - (1.0 - al) / 60.0
+    draw_hero(mut w, al, dt); draw_ride(mut w, al); draw_parcels(mut w, al); draw_lifts(mut w, tm); draw_street(mut w, al)
+    if w.scene != 1 { draw_marks(mut w); draw_company(mut w) } else { go3(mut w, M_U_SOFT, 0, w.tray, w.tray_q, v3(1.5, 0.06, 1.0), w.prog.shirt, w.prog.trim) }
+    draw_bits(mut w)
+}

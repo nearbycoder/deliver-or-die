@@ -1,0 +1,108 @@
+# name | archetype | home district | short note
+Agnes Pettifer | grandma | Suburbia | Bakes. Remembers everything.
+Dolores Quill | grandma | Mountain Heights | Knits for goats.
+Nana Oyelaran | grandma | Downtown | Undefeated at bingo.
+Babs Winterbottom | grandma | The Outskirts | Owns eleven hens.
+Ignatz Vole | grandma | Harbor | Nobody questions it.
+Ruta Lindqvist | grandma | Suburbia | Tips in butterscotch.
+Dr. Fenwick Bolt | scientist | University | Has eyebrows on file.
+Prof. Imani Sprocket | scientist | University | Time travel pending.
+Dr. Ludo Kessler | scientist | Industrial Zone | Laughs too early.
+Dr. Mei Tanager | scientist | The Underline | Lab is "mostly" ventilated.
+Prof. Anselm Goo | scientist | University | It was goo when I got here.
+Dr. Vesper Null | scientist | Mountain Heights | Do not stir.
+Sterling Vantage III | tycoon | Luxury District | Third of his name. Fourth of his yachts.
+Contessa Marchetti | tycoon | Luxury District | Buys islands on impulse.
+Barnaby Goldspoon | tycoon | Downtown | Allergic to coins.
+Octavia Prime | tycoon | Luxury District | Owns this sentence.
+Rex Mogul | tycoon | Entertainment District | Pays in exposure. And money.
+Priscilla Ledger | tycoon | Downtown | Counts twice.
+Kai Rendezvous | influencer | Entertainment District | Filming. Always.
+Juniper Skye | influencer | Luxury District | This parcel is content.
+Boz Lightly | influencer | Downtown | Unboxes breakfast.
+Trixie Wattage | influencer | Entertainment District | Ring light in every room.
+Milo Clicks | influencer | University | 9 followers, all mums.
+Saffron Loop | influencer | Harbor | Reviews puddles.
+Gus Hardhat | builder | Industrial Zone | Measures once.
+Petra Rivet | builder | Industrial Zone | Can hear a loose bolt.
+Big Tomasz | builder | Downtown | Small Tomasz is bigger.
+Marge Mortar | builder | Harbor | Wall enthusiast.
+Hank Scaffold | builder | Mountain Heights | Lives up there.
+Lil' Crane Dave | builder | Industrial Zone | Is a crane.
+Chef Auguste Panique | chef | Downtown | Screams in sauce.
+Chef Noor Saffar | chef | Entertainment District | One star. Wants it all.
+Chef Bubba Ray Roux | chef | Harbor | Gumbo or nothing.
+Chef Ottilie Crumb | chef | Luxury District | Tweezers for toast.
+Chef Dashi Moto | chef | The Underline | Eight stools. No talking.
+Chef Pip Marrow | chef | Suburbia | Cooks angry.
+Zadie Frame | artist | University | Everything is unfinished.
+Bruno Smudge | artist | The Underline | Paints with soup.
+Lark Obscura | artist | Entertainment District | You are the piece.
+Hedda Plinth | artist | Downtown | Sculpts silence.
+Ondine Splat | artist | Harbor | Sells the drop cloths.
+Vito Impasto | artist | Mountain Heights | Too much paint. Never enough.
+Coach Brick Flanagan | athlete | University | Whistles in sleep.
+Yuki Sprint | athlete | Downtown | Already there.
+Moana Deadlift | athlete | Harbor | Opens jars for fun.
+Sven Lunge | athlete | Mountain Heights | Skis indoors.
+Tito Cardio | athlete | Entertainment District | Cannot stop.
+Greta Plank | athlete | Suburbia | Has been planking since May.
+Mr. Whiskerby | cat | Luxury District | Is a cat. Pays on time.
+Duchess Paws | cat | Suburbia | Knocks things off things.
+Admiral Mittens | cat | Harbor | Outranks you.
+Sir Pounce-a-Lot | cat | University | Tenured.
+Kevin (cat) | cat | Downtown | Not that Kevin.
+Kevin (not a cat) | clerk | Downtown | Tired of explaining.
+Ellis Formby | clerk | Downtown | Needs that in triplicate.
+Winona Stapler | clerk | University | The red one is hers.
+Desmond Docket | clerk | Industrial Zone | Stamps with feeling.
+Perpetua Filing | clerk | The Underline | Alphabetises soup.
+Norm Average | clerk | Suburbia | 5.0 is the mean.
+Farmer Clem Haystack | farmer | The Outskirts | Talks to corn. It listens.
+Bess Furrow | farmer | The Outskirts | Tractor has a name.
+Otis Udderwood | farmer | The Outskirts | Up since yesterday.
+Wilma Turnip | farmer | The Outskirts | Prize winning. The turnip.
+Jeb Silage | farmer | The Outskirts | Do not sniff.
+Captain Marlo Brine | sailor | Harbor | Seasick on land.
+First Mate Oona | sailor | Harbor | Captain's captain.
+Salty Pete | sailor | Harbor | Regular salt levels.
+Ines Bilge | sailor | Harbor | Will not discuss the whale.
+Bosun Fitch | sailor | Harbor | Ties everything to everything.
+DJ Static Cling | performer | Entertainment District | Turned down for nothing.
+Magnifico the Adequate | performer | Entertainment District | Is this your card? No?
+Belle Trapeze | performer | Entertainment District | Never uses doors.
+Mime Marcel | performer | Downtown | ...
+Tallulah Boom | performer | Entertainment District | Drums on parcels.
+Pagliacci Jr. | performer | Entertainment District | Honk.
+Beatrix Sneak | spy | Downtown | You did not see her.
+Agent Umber | spy | The Underline | The parcel is in the parcel.
+"Steve" | spy | Suburbia | Very normal neighbour.
+Mx. Redacted | spy | Luxury District | [REDACTED]
+Hildegard Shade | spy | Mountain Heights | The goats are listening.
+Finn Dormroom | student | University | Due at midnight.
+Priya Deadline | student | University | Due at eleven.
+Oskar Snooze | student | University | Due last week.
+Lena Loophole | student | University | Read the terms.
+Bao Lecture | student | The Underline | Studies near dumplings.
+Cosmo Allnighter | student | University | Blinks in shifts.
+Unit 7-B | robot | Industrial Zone | FRIENDLY. PROBABLY.
+Clank Eastwood | robot | The Outskirts | Go ahead. Make my delivery.
+Ada Lovelatch | robot | University | Beeps in iambs.
+Vend-O-Tron | robot | The Underline | Accepts exact change.
+Roomba Prime | robot | Suburbia | Has mapped your house.
+Mountain Gord | hermit | Mountain Heights | Wants to be left alone. And pizza.
+Old Juniper | hermit | Mountain Heights | Speaks fluent owl.
+The Lighthouse Keeper | hermit | Harbor | Just the one lamp.
+Tunnel Ted | hermit | The Underline | Has never seen rain.
+Windmill Wendy | hermit | The Outskirts | Goes round and round.
+Mayor Philippa Ribbon | official | Downtown | Will cut any ribbon.
+Inspector Clamp | official | Downtown | Your parking is noted.
+Judge Thaddeus Gavel | official | Luxury District | Sustained!
+Fire Chief Ember | official | Industrial Zone | Ironically named.
+Councillor Dodge | official | Suburbia | No comment.
+Little Timmy | kid | Suburbia | Fell in a well. Fine now.
+Zoe & Zack | kid | Suburbia | Twin menace.
+Max Volume | kid | Entertainment District | WHY IS HE LIKE THIS
+Pippa Pockets | kid | Downtown | Full of snails.
+Your Mum | mum | Suburbia | Very proud. Eat something.
+Your Landlord | official | Suburbia | The first is coming.

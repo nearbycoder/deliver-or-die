@@ -1,0 +1,25 @@
+# name | effect | pay x | brief
+Standard | none | 1 | Pick it up. Put it down. Somewhere else.
+Express | hurry | 1.45 | They wanted it an hour ago.
+Handle With Fear | glass | 1.7 | One bump and we are all in trouble.
+By the Rooftops | roof | 1.5 | Drop it on the roof. The lobby is "being weird".
+Room Temperature Is Failure | hot | 1.35 | Keep it hot. Keep it moving.
+Keep It Frosty | cold | 1.45 | It is melting as you read this.
+Tower of Trust | stack | 1.8 | More than one. Carry as many as you dare.
+Quiet Hours | gentle | 1.35 | No crashing. No honking. No narrating.
+Scenic Route | style | 1.4 | They are watching from the window. Flips appreciated.
+On Foot Only | foot | 1.55 | No wheels. A purist, apparently.
+Storm Delivery | storm | 1.6 | The forecast says "why".
+Moon Shoes | moon | 1.5 | Gravity is on holiday. The parcel is not.
+It Is Getting Heavier | heavy | 1.6 | The label just says "it grows".
+Reply All | multi | 1.9 | Several addresses. One courier. No excuses.
+Night Owl | night | 1.4 | After dark. Knock softly.
+Wind Assisted | wind | 1.45 | Hold tight. Then hold tighter.
+Slippery When Existing | slip | 1.4 | Someone buttered it. Nobody confessed.
+Long Haul | far | 1.6 | It is on the other side of everything.
+Showroom Condition | perfect | 2 | Full pay for flawless. Little for anything else.
+Haunted | haunt | 1.6 | It wants to be somewhere else.
+Rush Hour Special | jam | 1.35 | The streets are full. The roofs are not.
+Free Delivery Day | crowd | 1.3 | The pavement is very popular today.
+Bouncy Castle Rules | bounce | 1.4 | Everything is springier than usual.
+Mystery Shopper | mystery | 1.7 | Somebody is grading everything.

@@ -1,0 +1,158 @@
+/// Deliver or Die model shop. Helpers shared by every generator in this folder.
+///
+/// One mesh is one drawable object. Colour comes from sixteen paint slots stored in UV.x,
+/// so a complete van is a single GPU instance with two free colours. UV.y stores baked
+/// ambient occlusion. Metres, +Y up, vehicles and people face -Z.
+namespace bloodshot.courierkit
+
+pub const PRI: u32 = 0      // instance colour A
+pub const SEC: u32 = 1      // instance colour B
+pub const RUB: u32 = 2      // rubber and dark plastic
+pub const MET: u32 = 3      // bright metal
+pub const GLS: u32 = 4      // window glass
+pub const LMP: u32 = 5      // warm lamp
+pub const RED: u32 = 6      // tail lamp
+pub const CRM: u32 = 7      // cream
+pub const WOD: u32 = 8      // wood
+pub const WHT: u32 = 9      // white
+pub const LEF: u32 = 10     // leaf
+pub const BLK: u32 = 11     // unlit interior
+pub const BRD: u32 = 12     // cardboard
+pub const TAP: u32 = 13     // parcel tape
+pub const GLD: u32 = 14     // gold
+pub const PNK: u32 = 15     // hot pink
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn pr(r: f32, y: f32) -> bloodshot.Profile3D { bloodshot.profile3d(r, y) }
+priv fn p2(x: f32, y: f32) -> bloodshot.Point2 { bloodshot.pt2(x, y) }
+priv fn at(x: f32, y: f32, z: f32) -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(x, y, z)) }
+
+/// Give every vertex added since `from` one paint slot.
+priv fn paint(mut m: bloodshot.Mesh3D, from: u64, slot: u32) {
+    for i in from..m.uvs.len() { m.uvs[i] = bloodshot.UV3D { u: slot.to_f32(), v: 1.0 } }
+}
+priv fn put(mut m: bloodshot.Mesh3D, slot: u32, src: bloodshot.Mesh3D, xf: bloodshot.Transform3D) {
+    let from = m.uvs.len()
+    m.push_mesh(src, xf)
+    paint(mut m, from, slot)
+}
+/// Box by centre and size. A positive radius rounds it.
+priv fn bx(mut m: bloodshot.Mesh3D, slot: u32, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, r: f32 = 0.0) {
+    bt(mut m, slot, at(x, y, z), w, h, d, r)
+}
+priv fn bt(mut m: bloodshot.Mesh3D, slot: u32, xf: bloodshot.Transform3D, w: f32, h: f32, d: f32, r: f32 = 0.0) {
+    if r <= 0.0 {
+        let b = bloodshot.Mesh3D {}
+        b.push_box_unit_uv(v(-w*0.5, -h*0.5, -d*0.5), v(w*0.5, h*0.5, d*0.5))
+        put(mut m, slot, b, xf)
+    } else {
+        let lim = w.min(h).min(d) * 0.49
+        let segs: u64 = if r > 0.07 { 2 } else { 1 }
+        put(mut m, slot, bloodshot.Mesh3D.slab_segs(v(w, h, d), r.min(lim), segs), xf)
+    }
+}
+/// Tube between two points.
+priv fn tb(mut m: bloodshot.Mesh3D, slot: u32, a: bloodshot.V3, b: bloodshot.V3, r0: f32, r1: f32, n: u64 = 10) {
+    let from = m.uvs.len()
+    m.push_tube(a, b, bloodshot.TubeOptions { r0, r1, segments: n, cap: true })
+    paint(mut m, from, slot)
+}
+/// Ellipsoid.
+priv fn sp(mut m: bloodshot.Mesh3D, slot: u32, x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32, d: u32 = 2) {
+    put(mut m, slot, bloodshot.Mesh3D.icosphere(1.0, d), at(x, y, z).scaled(rx, ry, rz))
+}
+/// Lathe around a vertical axis through x, z.
+priv fn la(mut m: bloodshot.Mesh3D, slot: u32, x: f32, y: f32, z: f32, path: [bloodshot.Profile3D], n: u32 = 20) {
+    let o = bloodshot.LatheOptions { segments: n, crease_deg: 38.0, arclen_uv: false, arclen_skip_caps: false }
+    put(mut m, slot, bloodshot.Mesh3D.lathe_profile(path, o), at(x, y, z))
+}
+/// Torus. Axis 0 faces X (a wheel), 1 lies flat, 2 faces Z.
+priv fn to(mut m: bloodshot.Mesh3D, slot: u32, x: f32, y: f32, z: f32, big: f32, small: f32, axis: u32, nu: u64 = 24, nv: u64 = 8) {
+    let t = bloodshot.mesh_torus(big, small, nu, nv)
+    let q = std.f32.PI * 0.5
+    let xf = if axis == 0 { at(x, y, z).rotated_about(v(0.0, 0.0, 1.0), q) }
+             else if axis == 2 { at(x, y, z).pitch(q) } else { at(x, y, z) }
+    put(mut m, slot, t, xf)
+}
+/// Drum with its axis along X. Wheels, rollers and lamps.
+priv fn wh(mut m: bloodshot.Mesh3D, slot: u32, x: f32, y: f32, z: f32, r: f32, w: f32, n: u64 = 18) {
+    tb(mut m, slot, v(x - w*0.5, y, z), v(x + w*0.5, y, z), r, r, n)
+}
+/// Side profile (z, y) extruded across X. The fast way to a car body.
+priv fn side(mut m: bloodshot.Mesh3D, slot: u32, pts: [bloodshot.Point2], width: f32, bevel: f32, x: f32 = 0.0) {
+    let e = bloodshot.ExtrudeOptions { depth: width, bevel, bevel_segments: 2, uv_scale: 1.0, centered: true }
+    let s = bloodshot.Mesh3D.extrude_polygon(pts, [], e)
+    // Extrusion runs along Z. Turn it so polygon x becomes -Z travel.
+    put(mut m, slot, s, at(x, 0.0, 0.0).yaw(std.f32.PI * 0.5))
+}
+/// Front profile (x, y) extruded along Z and centred at z.
+priv fn face(mut m: bloodshot.Mesh3D, slot: u32, pts: [bloodshot.Point2], depth: f32, bevel: f32, z: f32 = 0.0) {
+    let e = bloodshot.ExtrudeOptions { depth, bevel, bevel_segments: 1, uv_scale: 1.0, centered: true }
+    put(mut m, slot, bloodshot.Mesh3D.extrude_polygon(pts, [], e), at(0.0, 0.0, z))
+}
+/// Smooth organic tube through sections (centre, half width, half depth).
+priv fn sw(mut m: bloodshot.Mesh3D, slot: u32, knots: [bloodshot.Sweep3D], sides: u64 = 12, steps: u64 = 4) {
+    let from = m.uvs.len()
+    m.sweep(knots, v(1.0, 0.0, 0.0), sides, steps)
+    paint(mut m, from, slot)
+}
+priv fn kn(x: f32, y: f32, z: f32, w: f32, d: f32) -> bloodshot.Sweep3D { bloodshot.section3d(v(x, y, z), w, d) }
+
+/// Bake occlusion into UV.y with 40 cosine rays per vertex against the mesh itself.
+priv fn occlude(mut m: bloodshot.Mesh3D) {
+    let (lo, hi) = bloodshot.mesh_bounds(m)
+    let reach = hi.sub(lo).length() * 0.30
+    let tris = m.indices.len() / 3
+    // Triangle frames with a bounding sphere, so each vertex only meets its neighbours.
+    let p0s: Vec<bloodshot.V3> = []; let e1s: Vec<bloodshot.V3> = []; let e2s: Vec<bloodshot.V3> = []
+    let mids: Vec<bloodshot.V3> = []; let rads: Vec<f32> = []
+    for t in 0..tris {
+        let a = m.positions[m.indices[t*3].to_u64()]; let b = m.positions[m.indices[t*3+1].to_u64()]; let c = m.positions[m.indices[t*3+2].to_u64()]
+        let mid = a.add(b).add(c).mul(1.0/3.0)
+        p0s.push(a); e1s.push(b.sub(a)); e2s.push(c.sub(a)); mids.push(mid)
+        rads.push(a.sub(mid).length().max(b.sub(mid).length()).max(c.sub(mid).length()))
+    }
+    let close: Vec<u64> = []
+    for i in 0..m.positions.len() {
+        let n = m.normals[i]
+        let o = m.positions[i].add(n.mul(reach * 0.006 + 0.0008))
+        close.clear()
+        for t in 0..tris {
+            let d = mids[t].sub(o); let r = rads[t]
+            if d.dot(n) > -r && d.dot(d) < (reach + r) * (reach + r) { close.push(t) }
+        }
+        let up = if n.y.abs() < 0.9 { v(0.0, 1.0, 0.0) } else { v(1.0, 0.0, 0.0) }
+        let a = up.cross(n).unit()
+        let b = n.cross(a)
+        let open: f32 = 0.0
+        for k in 0..32u64 {
+            let q = (k.to_f32() + 0.5) / 32.0
+            let r = q.sqrt()
+            let w = k.to_f32() * 2.39996
+            let d = a.mul(r * w.cos()).add(b.mul(r * w.sin())).add(n.mul((1.0 - q).sqrt()))
+            let near = reach
+            for c in 0..close.len() {
+                let t = close[c]
+                let l = mids[t].sub(o); let along = l.dot(d); let rad = rads[t]
+                if l.dot(l) - along * along > rad * rad { continue }
+                let e1 = e1s[t]; let e2 = e2s[t]
+                let h = d.cross(e2)
+                let det = e1.dot(h)
+                if det.abs() < 1.0e-9 { continue }
+                let f = 1.0 / det
+                let s = o.sub(p0s[t])
+                let u = f * s.dot(h)
+                if u < 0.0 || u > 1.0 { continue }
+                let x = s.cross(e1)
+                let w2 = f * d.dot(x)
+                if w2 < 0.0 || u + w2 > 1.0 { continue }
+                let z = f * e2.dot(x)
+                if z > 0.0 && z < near { near = z }
+            }
+            open = open + near / reach
+        }
+        m.uvs[i].v = (open / 32.0).min(1.0)
+    }
+}
+
+priv fn sq(x: f32) -> f32 { x*x }

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Deliver or Die: a delivery game with real physics and poor judgement</title>
+<meta name="description" content="Carry pianos, pizzas and one very fragile cake across a 3D city, on foot or in a jet-powered bathtub. Free, open source, plays in your browser.">
+<meta property="og:title" content="Deliver or Die"><meta property="og:description" content="Carry a piano to a penthouse. On a bicycle. Free in your browser."><meta property="og:image" content="https://nearbycoder.github.io/deliver-or-die/media/card.jpg"><meta property="og:url" content="https://nearbycoder.github.io/deliver-or-die/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="manifest" href="app.webmanifest"><meta name="theme-color" content="#17130f">
+<link rel="preload" as="image" href="media/city.webp"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="site-style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header id="bar"><a class="mark" href="#top">Deliver <i>or</i> Die</a><nav><a href="#vehicles">Vehicles</a><a href="#city">City</a><a href="#company">Company</a><a href="#source">Open source</a></nav><a class="btn" href="play/">Play now</a></header>
+
+<main id="main">
+<section class="hero" id="top">
+  <video id="loop" muted loop playsinline preload="none" poster="media/city.webp" data-src="media/loop.mp4" aria-hidden="true"></video>
+  <div class="in"><h1><span>Deliver</span><i>or</i><span>Die</span></h1>
+  <p>You are an underpaid courier with a rusty bicycle. The city wants a piano on a rooftop by four.</p>
+  <div class="go"><a class="btn big" href="play/">Play now</a><button class="btn ghost" data-trailer>Watch the trailer</button></div>
+  <small>Free, in your browser, no account. Works best in a recent Chrome, Edge, Safari or Firefox on a computer with a graphics card.</small></div>
+  <button id="pause" class="round" aria-label="Pause background video">Pause</button>
+</section>
+
+<section class="hold" id="hold">
+  <div class="stage"><canvas id="tray" width="16" height="9" aria-label="A courier balancing a tray of parcels. Move the pointer or use the arrow keys to keep them level."></canvas><img src="media/stack.webp" alt="A courier carrying a tall stack of parcels" width="1280" height="720" loading="lazy">
+    <div class="card"><h2>Hold this for a second</h2><p>Every parcel has weight, balance and feelings. This is the game's real physics, running right here.</p><div class="row"><button class="btn" id="tray-go">Take the tray</button><label class="count" hidden>Parcels <input id="tray-n" type="range" min="3" max="9" value="6"><output>6</output></label></div><p class="load" id="tray-note">Downloads about 4 MB.</p></div>
+    <dl class="score" hidden><div><dt>Still up</dt><dd id="up">0</dd></div><div><dt>Seconds</dt><dd id="secs">0.0</dd></div><div><dt>Your best</dt><dd id="best">0.0</dd></div></dl></div>
+</section>
+
+<section class="belt" aria-labelledby="belt-h"><h2 id="belt-h">150 packages. Most of them upset.</h2>
+  <div class="line"><ul id="belt"></ul></div>
+  <div class="traits"><p><b>It spills.</b> Soup sloshes, bathtubs empty, coffee remembers every kerb.</p><p><b>It melts.</b> Ice swans have a deadline that no customer had to set.</p><p><b>It leaves.</b> Robot dogs wander off. Balloons have to be held on to.</p><p><b>It dents.</b> Drop a vase and you will see it. So will the customer.</p></div>
+</section>
+
+<section class="play" id="play"><div class="frame" id="frame"><img src="media/depot.webp" alt="The depot at the start of the game" width="1280" height="720" loading="lazy"><button class="btn big" id="embed">Play right here</button></div>
+  <div class="say"><h2>The whole game is on this page</h2><p>Accept a contract, pick it up, look at it with concern, and get it there. Vault, climb, wall run, grapple and glide, or drive something you should not own. Progress saves in this browser and you can export it.</p><p><a href="play/">Open it in a full window</a></p><table><caption>First five minutes</caption><tbody><tr><th>Walk, look</th><td><kbd>WASD</kbd> and mouse</td></tr><tr><th>Jump, vault, climb</th><td><kbd>Space</kbd></td></tr><tr><th>Grab, let go</th><td><kbd>E</kbd></td></tr><tr><th>Hand over, ride</th><td><kbd>F</kbd></td></tr><tr><th>Grapple</th><td><kbd>Q</kbd></td></tr><tr><th>Clipboard</th><td><kbd>Tab</kbd></td></tr></tbody></table><p class="fine">Gamepad and touch work too. Everything can be rebound.</p></div>
+</section>
+
+<section class="rides" id="vehicles"><div class="show"><h2>52 vehicles, one of them a bathtub</h2><img id="ride-img" src="media/rides/46.webp" alt="" width="520" height="390"><div class="tag"><h3 id="ride-n"></h3><p id="ride-t"></p><dl id="ride-s"></dl></div></div>
+  <div class="pick" id="ride-pick" role="listbox" aria-label="Vehicles" tabindex="0"></div>
+  <p class="under">None of these fit? The workshop has 208 parts in eight slots. A park bench is a valid chassis.</p>
+</section>
+
+<section class="city" id="city"><div class="map"><canvas id="map" role="img" aria-label="Map of the city's ten districts"></canvas></div><div class="zone"><h2>One city, ten districts, no loading screens</h2><div id="zone-list" role="group" aria-label="Districts"></div><article><h3 id="zone-n"></h3><p id="zone-t"></p><dl><dt>Wants</dt><dd id="zone-w"></dd><dt>Watch for</dt><dd id="zone-e"></dd></dl></article></div></section>
+
+<section class="company" id="company"><img src="media/fleet.webp" alt="A depot with sorting belts, vans and staff" width="1280" height="720" loading="lazy"><div class="say"><h2>Then make other people do it</h2><p>Hire couriers, give them the vehicles you were embarrassed by, open hubs, and fill the depot with sorting belts, robot arms and drones. Outbid five rivals for each district.</p><ul class="facts"><li><b>210</b> parcels a minute from a fully built network</li><li><b>12,600</b> parcels waiting for you after eight hours away</li><li><b>1</b> you, still able to do it all yourself with a trolley</li></ul></div></section>
+
+<section class="reviews"><h2>Reviews from people who do not exist</h2><div id="reviews"></div><p class="fine">These customers live in the game, and so do their opinions. They remember you.</p><button class="btn ghost ink" id="more">Hear from others</button></section>
+
+<section class="codes" id="contracts"><div class="daily"><h2>Today's delivery</h2><p class="date" id="date"></p><p>Everyone gets the same parcel, the same weather and the same bad idea. A new one arrives in <b id="next"></b>.</p><a class="btn" href="play/?daily">Take today's job</a><p class="fine">Your best is kept on this computer. There is no online table yet.</p></div>
+  <div class="make"><h2>Send someone a terrible job</h2><p>Any contract fits in thirteen characters. Write one in the game's editor, or take one of these.</p><ul id="jobs"></ul><button class="btn ghost ink" id="invent">Invent another</button></div></section>
+
+<section class="film" id="film"><h2>Evidence</h2><div class="reel"><video id="trailer" controls playsinline preload="none" poster="media/card.jpg" src="media/trailer.mp4"></video></div>
+  <div class="grid"><figure><img src="media/glide.webp" alt="Gliding over the city by day" loading="lazy"><figcaption>The scenic route</figcaption></figure><figure><img src="media/neon.webp" alt="The entertainment district at night" loading="lazy"><figcaption>Night rates apply</figcaption></figure><figure><img src="media/crash.webp" alt="A courier mid-tumble after a crash" loading="lazy"><figcaption>Traffic had the right of way</figcaption></figure><figure><img src="media/balloon.webp" alt="Carrying a bunch of balloons" loading="lazy"><figcaption>Payload, lighter than air</figcaption></figure><figure><img src="media/bath.webp" alt="Driving a rocket-powered bathtub" loading="lazy"><figcaption>Company vehicle</figcaption></figure><figure><img src="media/under.webp" alt="The sunken street called the Underline" loading="lazy"><figcaption>The Underline</figcaption></figure></div>
+  <p class="fine">All footage and music come from the game itself. Photo mode is on <kbd>O</kbd>, replays on <kbd>Y</kbd>.</p></section>
+
+<section class="source" id="source"><div><h2>Take it apart</h2><p>The rules, movement, vehicles, city and company run in a simulation written in <a href="https://blood-lang.org/">Blood</a> and compiled to WebAssembly. Every model came from code through <a href="https://github.com/anomalyco/bloodshot">Bloodshot</a>. A purpose-built WebGPU renderer draws it. The soundtrack is played live by a small synthesizer.</p><p class="links"><a class="btn dark" href="https://github.com/nearbycoder/deliver-or-die">Source on GitHub</a><a href="https://github.com/nearbycoder/deliver-or-die/blob/main/CONTRIBUTING.md">How to contribute</a><a href="https://github.com/nearbycoder/deliver-or-die/blob/main/docs/architecture.md">How it works</a></p></div>
+  <div class="two"><div><h3>Next up</h3><ul><li>Two to four couriers in the same mess, online</li><li>A shared board for contract codes</li><li>A worldwide table for the daily delivery</li><li>Saves that follow you between computers</li></ul><a href="https://github.com/nearbycoder/deliver-or-die/blob/main/ROADMAP.md">Full roadmap</a></div><div><h3>Version 1.0</h3><ul><li>Ten districts, 576 contract combinations, 52 vehicles</li><li>Career plus eight other ways to play</li><li>Workshop, company, rivals and a second career</li><li>Replays, photo mode and audience votes</li></ul><a href="https://github.com/nearbycoder/deliver-or-die/blob/main/CHANGELOG.md">Changelog</a></div></div></section>
+</main>
+<footer><p class="mark">Deliver <i>or</i> Die</p><p>Code under the MIT licence. Models, music, words and pictures under CC BY 4.0. Fonts under the SIL Open Font License.</p><p><a href="play/">Play</a><a href="https://github.com/nearbycoder/deliver-or-die">GitHub</a><a href="https://github.com/nearbycoder/deliver-or-die/blob/main/CREDITS.md">Credits and licences</a></p></footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

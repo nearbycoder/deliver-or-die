@@ -1,0 +1,76 @@
+/// The company: crew, hubs, machines, rivals and the arithmetic that runs while you nap.
+namespace dod
+
+pub const GEAR_NAME: [str; 8] = ["Sorting Belts", "Robot Loaders", "Autonomous Vans", "Drone Bays", "Warehouse Brain", "Route Oracle", "Wrapping Machine", "Pneumatic Tubes"]
+pub const GEAR_COST: [f32; 8] = [400.0, 900.0, 2200.0, 4800.0, 9500.0, 18000.0, 6500.0, 60000.0]
+pub const GEAR_TEXT: [str; 8] = ["Parcels per minute the depot can sort", "Vans leave fuller and sooner", "Vans that never need a sandwich", "Direct routes over the traffic", "Every machine works a bit smarter", "Shorter trips for everyone", "Fewer parcels arrive as parcels", "District-to-district in one sneeze"]
+pub const RIVAL_NAME: [str; 5] = ["RATS! Parcels", "Swift & Sorry", "MegaDrop", "Parcel Panther", "Gran's Van"]
+pub const SKILL_NAME: [str; 8] = ["Steady hands", "Lead foot", "Night owl", "Heavy lifter", "Shortcut savant", "People person", "Drone whisperer", "Never lost (once)"]
+pub const RIVAL_WAY: [f32; 5] = [1.25, 0.95, 1.45, 1.1, 0.7]
+
+pub fn slots(w: World) -> u32 { umin(16, 2 + up(w, U_STAFF).to_u32()) }
+pub fn hire_cost(w: World) -> f32 { let n: f32 = 0.0; for i in 0..CREWS { if w.biz.crew[i].live != 0 { n = n + 1.0 } }; 350.0 * (n * 0.52).exp() }
+pub fn hub_cost(l: u32) -> f32 { 900.0 * (l.to_f32() * 0.72).exp() }
+pub fn gear_cost(k: u64, l: u32) -> f32 { GEAR_COST[k] * (l.to_f32() * 0.47).exp() }
+pub fn up_cost(id: u64, l: u32) -> f32 { UP_COST[id] * (l.to_f32() * 0.62).exp() }
+priv fn gear(w: World, k: u64) -> f32 { w.biz.gear[k].to_f32() }
+/// Deliveries per minute the whole network could make, by its weakest link.
+pub fn rates(mut w: World) {
+    let brain = 1.0 + gear(w, 4) * 0.12; let route = 1.0 / less(w, U_OPTIMISE) * (1.0 + gear(w, 5) * 0.10); let night = w.sky.hour > 21.0 || w.sky.hour < 6.0
+    let hands: f32 = 0.0; let skillsum: f32 = 0.0; let n: f32 = 0.0
+    for i in 0..CREWS { let c = w.biz.crew[i]; if c.live == 0 { continue }; n = n + 1.0; let hub = w.biz.hub[c.zone.to_u64()].to_f32(); let v = 0.7 + RIDE_SPEED[c.ride.to_u64()] * 0.045 + RIDE_CARGO[c.ride.to_u64()] * 0.0007; let k: f32 = if c.skill == 1 { 1.25 } else if c.skill == 2 && night { 1.6 } else if c.skill == 4 { 1.2 } else { 1.0 }; hands = hands + c.grade * v * k * (0.6 + 0.5 * hub) * boost(w, U_TRAIN) * (0.7 + 0.6 * w.biz.priority[c.zone.to_u64()]); skillsum = skillsum + (if c.skill == 0 { 0.10f32 } else { 0.0f32 }) }
+    let hubs: f32 = 0.0; for z in 0..10u64 { hubs = hubs + w.biz.hub[z].to_f32() }
+    let auto = gear(w, 2) * 2.6 * boost(w, U_AUTOVAN) + (gear(w, 3) * 4.4 + up(w, U_DRONES) * 2.0 * sat(gear(w, 3))) + gear(w, 7) * 40.0; let run = (hands + auto * (1.0 + hubs * 0.06)) * route * brain * (1.0 + gear(w, 1) * 0.07 * boost(w, U_LOADERS))
+    let sort = (4.0 + gear(w, 0) * gear(w, 0) * 1.6 + gear(w, 0) * 5.0) * boost(w, U_SORT) * brain * boost(w, U_SHELF)
+    let demand: f32 = 0.0; for z in 0..10u64 { demand = demand + w.biz.share[z * 6] * 0.01 * (9.0 + w.biz.hub[z].to_f32() * w.biz.hub[z].to_f32() * 14.0 + gear(w, 7) * 30.0) }
+    let r = fmin(run, fmin(sort, demand)); w.biz.rate = if n + auto > 0.0 { r } else { 0.0 }; w.biz.busy = if run > 0.01 { sat(r / run) } else { 0.0 }; w.biz.hurt = clamp(0.16 * less(w, U_CAREFUL) - skillsum * 0.1 - gear(w, 6) * 0.012, 0.005, 0.3); w.biz.lead = 26.0 / (route * (1.0 + hubs * 0.05)); w.biz.happy = clamp(0.95 - w.biz.hurt * 1.6 - w.biz.lead * 0.006 + w.prog.rep[R_RELIABLE] * 0.001, 0.2, 1.0)
+    let fee = 5.2 * boost(w, U_PAY) * (1.0 + w.prog.gems.to_f32() * 0.1) * (0.6 + 0.5 * w.biz.happy) * (1.0 - w.biz.hurt * 0.5); let wages = n * 1.4; w.biz.cash_rate = fmax(0.0, w.biz.rate * fee - (if w.biz.rate > 0.0 { wages } else { 0.0 }) * 0.5)
+}
+pub fn step_biz(mut w: World, dt: f32) {
+    if w.tick % 30 == 0 {
+        rates(mut w)
+        // Market share: everyone is pulled towards their share of attention.
+        let fame: f32 = 0.0; for r in 0..REPS { fame = fame + w.prog.rep[r] }
+        for z in 0..10u64 {
+            let mine = (0.5 + fame * 0.012 + w.biz.hub[z].to_f32() * 1.25) * boost(w, U_JINGLE) * (0.5 + 0.6 * w.biz.happy) * (0.7 + 0.6 * w.biz.priority[z]); let tot = mine; for k in 0..5u64 { let grit = RIVAL_WAY[k] * (1.0 + 0.35 * noise1(w.time * 0.004 + z.to_f32() * 3.1, k.to_u32() + 40)); tot = tot + grit }
+            w.biz.share[z * 6] = ease(w.biz.share[z * 6], mine / tot * 100.0, 0.02, 0.5); for k in 0..5u64 { let grit = RIVAL_WAY[k] * (1.0 + 0.35 * noise1(w.time * 0.004 + z.to_f32() * 3.1, k.to_u32() + 40)); w.biz.share[z * 6 + 1 + k] = ease(w.biz.share[z * 6 + 1 + k], grit / tot * 100.0, 0.02, 0.5) }
+        }
+        let s: f32 = 0.0; for z in 0..10u64 { s = s + w.biz.share[z * 6] * 0.1 }; best(mut w, S_SHARE, s)
+    }
+    let made = w.biz.rate * dt / 60.0; let cash = w.biz.cash_rate * dt / 60.0; w.biz.total = w.biz.total + made.to_f64(); w.biz.broken = w.biz.broken + (made * w.biz.hurt).to_f64(); w.biz.income = w.biz.income + cash.to_f64(); w.prog.cash = w.prog.cash + cash.to_f64(); bump(mut w, S_AUTO, made); bump(mut w, S_EARNED, cash); if w.biz.rate > 0.5 { w.prog.rep[R_AUTO] = fmin(100.0, w.prog.rep[R_AUTO] + dt * 0.002) }
+    for i in 0..CREWS { if w.biz.crew[i].live != 0 { w.biz.crew[i].done = w.biz.crew[i].done + (made / 4.0).to_f64(); w.biz.crew[i].grade = fmin(2.5, w.biz.crew[i].grade + dt * 0.00004); w.biz.crew[i].t = w.biz.crew[i].t + dt } }
+    w.biz.hist_t = w.biz.hist_t + dt; if w.biz.hist_t > 5.0 { w.biz.hist_t = 0.0; for i in 0..59u64 { w.biz.hist[i] = w.biz.hist[i + 1] }; w.biz.hist[59] = w.biz.rate }
+}
+/// Everything the crew did while the page was closed.
+pub fn away(mut w: World, secs: f32) { rates(mut w); let cap = (2.0 + up(w, U_OFFLINE)) * 3600.0; let t = fmin(secs, cap); let n = w.biz.rate * t / 60.0 * 0.5; let c = w.biz.cash_rate * t / 60.0 * 0.5; w.biz.away = c.to_f64(); w.biz.away_n = n.to_f64(); w.prog.cash = w.prog.cash + c.to_f64(); w.biz.total = w.biz.total + n.to_f64(); bump(mut w, S_AUTO, n); bump(mut w, S_EARNED, c) }
+priv fn spend(mut w: World, c: f32) -> bool { if w.jobs.mode == MODE_SANDBOX { return true }; if w.prog.cash < c.to_f64() { note(mut w, N_TEXT, 18); return false }; w.prog.cash = w.prog.cash - c.to_f64(); let p = w.hero.p; sfx(mut w, X_COIN, p, 0.7, 1.2); true }
+pub fn deed(mut w: World, act: u32, a: u32, b: u32) -> u32 {
+    let i = a.to_u64()
+    if act == 1 { if i >= UPGRADES.to_u64() || w.prog.up[i] >= UP_LEVELS[i] { return 0 }; if !spend(mut w, up_cost(i, w.prog.up[i])) { return 0 }; w.prog.up[i] = w.prog.up[i] + 1; bump(mut w, S_UPGRADES, 1.0); if w.prog.tutorial == 4 { w.prog.tutorial = 5 }; return 1 }
+    if act == 2 { if i >= RIDES.to_u64() || w.prog.own[i] != 0 { return 0 }; if w.prog.level.to_f32() < RIDE_LEVEL[i] && w.jobs.mode != MODE_SANDBOX { note(mut w, N_TEXT, 19); return 0 }; if !spend(mut w, RIDE_PRICE[i]) { return 0 }; w.prog.own[i] = 1; bump(mut w, S_RIDES, 1.0); return 1 }
+    if act == 3 { if i >= RIDES.to_u64() || w.prog.own[i] == 0 { return 0 }; if w.ride.on != 0 || w.hero.state == H_TUMBLE { return 0 }; if w.ride.cool > 0.0 { note(mut w, N_TEXT, 20, w.ride.cool); return 0 }; let f = dir(w.hero.yaw); let at = w.hero.p.mad(f, 1.0 + MESH_HALF[RIDE_MESH[i].to_u64() * 3 + 2]); let h = Hit {}; let ok = push_out(w.phys, at.add(v3(0.0, 1.0, 0.0)), 0.6, mut h).len2() < 0.001; let q = if ok { at } else { w.hero.p.add(v3(0.0, 0.8, 0.0)) }; let g = ray(w.phys, q.add(v3(0.0, 1.5, 0.0)), v3(0.0, -1.0, 0.0), 5.0, 0, 0); let y = if g.kind != HIT_NONE { q.y + 1.5 - g.t } else { q.y }; let yaw = w.hero.yaw + (if RIDE_KIND[i] == K_CART { 0.0f32 } else { 0.0f32 }); summon(mut w, a, v3(q.x, y, q.z), yaw); w.ride.cool = fmax(2.0, 12.0 - up(w, U_RECALL)); return 1 }
+    if act == 4 { let n: u32 = 0; let slot: u64 = 16; for k in 0..CREWS { if w.biz.crew[k].live != 0 { n = n + 1 } else if slot == 16 { slot = k } }; if n >= slots(w) || slot == 16 { note(mut w, N_TEXT, 21); return 0 }; if !spend(mut w, hire_cost(w)) { return 0 }; let s = w.tick * 7 % 1000003; w.biz.crew[slot] = Crew { live: 1, face: s, skill: pick(s, 1, 8), grade: 0.8 + rnd(s, 2) * 0.5, zone: umin(b, 9), ride: 0 }; bump(mut w, S_CREW, 1.0); return 1 }
+    if act == 5 { if i >= CREWS || w.biz.crew[i].live == 0 { return 0 }; w.biz.crew[i].zone = umin(b, 9); return 1 }
+    if act == 6 { if i >= CREWS || w.biz.crew[i].live == 0 || b >= RIDES || w.prog.own[b.to_u64()] == 0 { return 0 }; w.biz.crew[i].ride = b; return 1 }
+    if act == 7 { if i >= 10 || w.biz.hub[i] >= 10 { return 0 }; if !spend(mut w, hub_cost(w.biz.hub[i])) { return 0 }; if w.biz.hub[i] == 0 { bump(mut w, S_HUBS, 1.0) }; w.biz.hub[i] = w.biz.hub[i] + 1; return 1 }
+    if act == 8 { if i >= 8 || w.biz.gear[i] >= 25 { return 0 }; if !spend(mut w, gear_cost(i, w.biz.gear[i])) { return 0 }; w.biz.gear[i] = w.biz.gear[i] + 1; return 1 }
+    if act == 9 { if i >= 10 { return 0 }; w.biz.priority[i] = b.to_f32() * 0.01; return 1 }
+    if act == 10 { if i >= OFFERS || w.jobs.offers[i].live == 0 || w.jobs.mode != MODE_CAREER && w.jobs.mode != MODE_SANDBOX { return 0 }; let j = w.jobs.offers[i]; if accept(mut w, j) { w.jobs.offers[i].live = 0; if w.prog.tutorial < 1 { w.prog.tutorial = 1 }; return 1 }; return 0 }
+    if act == 11 { if i < ACTIVE && w.jobs.act[i].live != 0 { abandon(mut w, i); return 1 }; return 0 }
+    if act == 12 { if i < ACTIVE { w.jobs.focus = a }; return 1 }
+    if act == 13 { start_mode(mut w, a, b); return 1 }
+    if act == 14 { let s = i / 26; if i >= 208 { return 0 }; if w.prog.parts_own[i] == 0 { if !spend(mut w, part_cost(i)) { return 0 }; w.prog.parts_own[i] = 1 }; w.prog.parts[w.prog.plan.to_u64() * 8 + s] = (i % 26).to_u32(); bump(mut w, S_BUILDS, if s == 7 { 1.0 } else { 0.0 }); return 1 }
+    if act == 15 { w.prog.plan = a % 4; return 1 }
+    if act == 16 { if a == 0 { w.prog.shirt = b } else if a == 1 { w.prog.trim = b } else if a == 2 { w.prog.hat = b % 5 } else if a == 3 { w.prog.hair = b % 6 } else if a == 4 { w.prog.skin = b % 8 } else if a == 5 { w.prog.livery = b } else if a == 6 { w.prog.look = b % 3 } else if a == 7 { w.prog.hue = b }; return 1 }
+    if act == 17 { if w.prog.level < 20 || w.prog.cash < 250000.0 { note(mut w, N_TEXT, 22); return 0 }; let g = 1 + (w.prog.cash / 250000.0).to_f32().sqrt().to_u32(); w.prog.gems = w.prog.gems + g; w.prog.prestige = w.prog.prestige + 1; bump(mut w, S_PRESTIGE, 1.0); w.prog.cash = 500.0; w.prog.xp = 0.0; w.prog.level = 1; for k in 0..64u64 { w.prog.up[k] = 0 }; for k in 0..8u64 { w.biz.gear[k] = 0 }; for k in 0..10u64 { w.biz.hub[k] = 0 }; for k in 0..CREWS { w.biz.crew[k].live = 0 }; w.prog.up[U_GLIDE.to_u64()] = 1; w.prog.up[U_GRAPPLE.to_u64()] = 1; refresh_offers(mut w, true); return 1 }
+    if act == 18 { if i >= CREWS || w.biz.crew[i].live == 0 { return 0 }; if !spend(mut w, 220.0 * (w.biz.crew[i].grade * 1.9).exp()) { return 0 }; w.biz.crew[i].grade = fmin(3.5, w.biz.crew[i].grade + 0.15); return 1 }
+    if act == 19 { w.jobs.refresh = 0.0; let p = w.hero.p; for k in 0..OFFERS { w.jobs.offers[k].live = 0 }; sfx(mut w, X_WHOOSH, p, 0.3, 1.5); return 1 }
+    if act == 20 { rescue(mut w); return 1 }
+    0
+}
+pub fn part_cost(i: u64) -> f32 { let t = (i % 26).to_f32(); if i % 26 == 0 { 0.0 } else { 45.0 * (t * 0.27).exp() * (if i / 26 == 1 { 1.7f32 } else if i / 26 == 7 { 0.7f32 } else { 1.0f32 }) } }
+/// Unlock achievements whose thresholds have been crossed.
+pub fn check_feats(mut w: World) {
+    let i = (w.tick % 16).to_u64()
+    while i < FEATS.to_u64() { if w.prog.feat[i] == 0 && w.prog.stat[FEAT_METRIC[i].to_u64()] >= FEAT_AT[i].to_f64() { w.prog.feat[i] = 1; let tier = 1.0 + (i % 7).to_f32(); let cash = 2.0 * tier * (1.0 + w.prog.level.to_f32() * 0.35); w.prog.cash = w.prog.cash + cash.to_f64(); note(mut w, N_FEAT, i.to_u32(), cash); let p = w.hero.p; sfx(mut w, X_CHEER, p, 0.5, 1.3) }; i = i + 16 }
+}

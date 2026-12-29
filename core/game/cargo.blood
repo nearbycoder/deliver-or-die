@@ -1,0 +1,187 @@
+/// Packages: the reason everyone is running. Holding, stacking, sloshing, melting,
+/// escaping, breaking and, occasionally, arriving.
+namespace dod
+
+pub fn body_of(i: u64) -> u64 { i + PARCEL_BODY }
+/// Put a new package in the world. Returns its slot, or PARCELS when the city is full of boxes.
+pub fn spawn_parcel(mut w: World, pack: u32, at: V3, yaw: f32, job: u32, drop: u32) -> u64 {
+    let i: u64 = PARCELS
+    for k in 0..PARCELS { if w.parcels[k].state == P_FREE { i = k; break } }
+    if i == PARCELS { return i }
+    let p = pack.to_u64(); let s = PACK_SCALE[p]; let mk = PACK_MESH[p].to_u64() * 3; let h = v3(MESH_HALF[mk], MESH_HALF[mk + 1], MESH_HALF[mk + 2]).mul(s); let f = PACK_FLAGS[p]; let kg = PACK_KG[p]
+    let b = body_of(i); let k = b * PER; let n: u64 = 1
+    let round = f & F_ROUND != 0
+    if round && h.x > h.y * 1.5 { for q in 0..6u64 { let a = q.to_f32() * 1.0472; w.phys.shapes[k + q] = Shape { c: v3((h.x - h.y) * a.cos(), 0.0, (h.z - h.y) * a.sin()), h: v3(h.y, h.y, h.y), ball: 1 } }; n = 6 }
+    else if round && h.y > h.x * 1.2 { for q in 0..3u64 { w.phys.shapes[k + q] = Shape { c: v3(0.0, (q.to_f32() - 1.0) * (h.y - h.x), 0.0), h: v3(h.x, h.x, h.x), ball: 1 } }; w.phys.shapes[k + 3] = Shape { c: V3 {}, h: v3(h.x * 0.68, h.y, h.x * 0.68) }; n = 4 }
+    else if round { let r = fmin(h.x, fmin(h.y, h.z)); w.phys.shapes[k] = Shape { c: V3 {}, h: v3(r, r, r), ball: 1 } }
+    else if f & F_UPRIGHT != 0 && f & F_STACK == 0 && h.y > h.x * 1.6 { w.phys.shapes[k] = Shape { c: v3(0.0, h.y * -0.5, 0.0), h: v3(h.x * 0.8, h.y * 0.5, h.z * 0.8) }; w.phys.shapes[k + 1] = Shape { c: v3(0.0, h.y * 0.5, 0.0), h: v3(h.x, h.y * 0.5, h.z) }; n = 2 }
+    else { w.phys.shapes[k] = Shape { c: V3 {}, h: h } }
+    let com = if f & F_TOPHEAVY != 0 { v3(0.0, h.y * 0.32, 0.0) } else if f & F_UPRIGHT != 0 { v3(0.0, h.y * -0.12, 0.0) } else { V3 {} }
+    make_body(mut w.phys, b, n, fmax(kg, 0.3), at.add(v3(0.0, h.y + 0.02, 0.0)), q_yaw(yaw), com)
+    w.phys.bodies[b].rest = if f & F_BOUNCY != 0 { 0.72 } else { 0.08 }; w.phys.bodies[b].fric = if f & F_SLIPPERY != 0 { 0.16 } else { 0.62 }; w.phys.bodies[b].float = if f & F_FLOATS != 0 { 1.35 } else { 0.0 }; w.phys.bodies[b].drag = if f & F_FLOATS != 0 { 1.4 } else { 0.05 }; w.phys.bodies[b].spin = if round { 0.5 } else { 0.35 }
+    w.parcels[i] = Parcel { state: P_WAIT, pack: pack, job: job, drop: drop, flags: f, half: h, kg: kg, s: s, pp: w.phys.bodies[b].p }
+    i
+}
+pub fn free_parcel(mut w: World, i: u64) { unhold(mut w, i); w.parcels[i].state = P_FREE; w.phys.bodies[body_of(i)].live = 0; w.phys.grips[i].on = 0 }
+priv fn unhold(mut w: World, i: u64) {
+    let n: u32 = 0; let hit = false
+    for k in 0..w.nhold.to_u64() { if hit { w.phys.grips[w.hold[k].to_u64()].on = 0; if w.parcels[w.hold[k].to_u64()].state == P_HELD { w.parcels[w.hold[k].to_u64()].state = P_LOOSE } } else if w.hold[k].to_u64() == i { hit = true; w.phys.grips[i].on = 0 } else { n = n + 1 } }
+    w.nhold = n
+    if w.back != 0 && (w.back - 1).to_u64() == i { w.back = 0; w.phys.grips[i].on = 0 }
+}
+pub fn drop_all(mut w: World, v: V3) {
+    for k in 0..w.nhold.to_u64() { let i = w.hold[k].to_u64(); w.phys.grips[i].on = 0; w.parcels[i].state = P_LOOSE; let b = body_of(i); wake(mut w.phys.bodies[b]); w.phys.bodies[b].v = w.phys.bodies[b].v.add(v.mul(0.3)).add(v3(0.0, 1.5 + k.to_f32() * 0.5, 0.0)); w.phys.bodies[b].w = v3(rnd(w.tick, k.to_u32()) * 6.0 - 3.0, 1.0, rnd(w.tick, k.to_u32() + 9) * 6.0 - 3.0) }
+    w.nhold = 0
+}
+priv fn big(p: Parcel) -> bool { fmax(p.half.x, p.half.z) > 0.72 || p.half.y > 0.75 }
+/// Where the bottom held parcel wants to be.
+priv fn hold_pose(w: World, i: u64) -> (V3, Q) {
+    let p = w.parcels[i]; let h = w.hero; let q = q_yaw(h.yaw); let f = dir(h.yaw); let low = h.state == H_SLIDE || h.state == H_ROLL; let ride_y: f32 = if w.ride.on != 0 { 0.10 } else { 0.0 }
+    if big(p) && p.kg < 62.0 && !low && ray(w.phys, h.p.add(v3(0.0, 1.0, 0.0)), v3(0.0, 1.0, 0.0), 1.25 + p.half.y * 2.0, RAY_NO_GROUND, 0).kind == HIT_NONE { return (h.p.add(v3(0.0, 1.98 + p.half.y + ride_y, 0.0)).mad(f, 0.06), q) }
+    let d = 0.33 + (if p.half.x < p.half.z { p.half.x } else { p.half.z }); let turn = p.half.x < p.half.z * 0.8
+    let y = if low { 0.55 } else { clamp(1.18 - p.half.y * 0.35, 0.62 + p.half.y * 0.55, 1.35) }
+    let sway = (h.gait * 2.0).sin() * 0.018 * sat(h.v.flat().len() / 5.0)
+    (h.p.add(v3(0.0, y + sway + ride_y - h.squash * 0.10, 0.0)).mad(f, d), if turn { q.mul(q_yaw(1.5707963)) } else { q })
+}
+/// How many parcels the arms will balance.
+pub fn arm_limit(w: World) -> u32 { 2 + up(w, U_STACK).to_u32() }
+priv fn take(mut w: World, i: u64) -> bool {
+    if w.nhold >= arm_limit(w) || w.nhold >= 8 { note(mut w, N_TEXT, 2); return false }
+    let p = w.parcels[i]
+    if w.nhold == 0 && p.kg > 95.0 { note(mut w, N_TEXT, 3); return false }
+    if w.nhold > 0 { let u = w.parcels[w.hold[(w.nhold - 1).to_u64()].to_u64()]; if u.flags & (F_ROUND | F_FLOATS) != 0 { note(mut w, N_TEXT, 4); return false } }
+    let b = body_of(i); wake(mut w.phys.bodies[b])
+    for k in 0..BODIES { if w.phys.bodies[k].live != 0 && w.phys.bodies[k].p.sub(w.phys.bodies[b].p).len2() < 9.0 { wake(mut w.phys.bodies[k]) } }
+    w.hold[w.nhold.to_u64()] = i.to_u32(); w.nhold = w.nhold + 1; w.parcels[i].state = P_HELD; w.parcels[i].rest = 0.0
+    w.hero.reach = w.phys.bodies[b].p; w.hero.reach_t = 1.0; sfx(mut w, X_GRAB, w.hero.p, 0.7, 1.1 - p.kg * 0.004)
+    let j = p.job; if j < 3 { picked(mut w, j.to_u64(), i) }
+    true
+}
+/// Best parcel to pick up right now. Returns PARCELS when there is none.
+pub fn seek_parcel(w: World) -> u64 {
+    let bi: u64 = PARCELS; let bs: f32 = 0.0; let c = w.hero.p.add(v3(0.0, 0.9, 0.0)); let f = dir(w.hero.yaw); let l = w.cam.look.flat().unit()
+    for i in 0..PARCELS {
+        let p = w.parcels[i]; if p.state == P_FREE || p.state == P_GONE || p.state == P_HELD || (w.back != 0 && (w.back - 1).to_u64() == i) { continue }
+        let d = w.phys.bodies[body_of(i)].p.sub(c); let r = 1.75 + fmax(p.half.x, p.half.z); let far = d.len()
+        if far > r || fabs(d.y) > 1.6 + p.half.y { continue }
+        let s = 2.2 - far / r + 0.6 * d.flat().unit().dot(f) + 0.7 * d.flat().unit().dot(l); if s > bs { bs = s; bi = i }
+    }
+    bi
+}
+pub fn deck_near(w: World) -> bool { if w.ride.live == 0 || w.ride.deck_h.x <= 0.0 { return false }; let b = w.phys.bodies[RIDE_BODY]; let at = b.p.add(b.m.rot(w.ride.deck.add(b.off))); at.gap(w.hero.p) < 1.9 + fmax(w.ride.deck_h.x, w.ride.deck_h.z) && fabs(at.y - w.hero.p.y) < 2.4 }
+/// Find room on the vehicle, bottom layer first, near the back edge first.
+pub fn load(mut w: World, i: u64) -> bool {
+    let r = w.ride; let p = w.parcels[i]; let turn = p.half.x > p.half.z && r.deck_h.x < r.deck_h.z && p.half.x > r.deck_h.x; let hx = if turn { p.half.z } else { p.half.x }; let hz = if turn { p.half.x } else { p.half.z }
+    let q = if turn { q_yaw(1.5707963) } else { Q {} }; let bo = w.phys.bodies[RIDE_BODY].off; let sx = fmax(0.0, r.deck_h.x - hx); let sz = fmax(0.0, r.deck_h.z - hz)
+    let y0: f32 = 0.0; let bestp = V3 {}; let bests: f32 = 1000.0
+    for a in 0..5u64 { for b in 0..7u64 {
+        let x = (a.to_f32() * 0.5 - 1.0) * sx; let z = (b.to_f32() / 3.0 - 1.0) * sz; let y = y0
+        for k in 0..PARCELS { let g = w.phys.grips[k]; if k == i || w.parcels[k].state != P_LOADED || g.on == 0 { continue }; let o = w.parcels[k]; let l = g.p.sub(bo).sub(r.deck); let t = fabs(g.q.y) > 0.5; let ox = if t { o.half.z } else { o.half.x }; let oz = if t { o.half.x } else { o.half.z }; if fabs(l.x - x) < (ox + hx) * 0.92 && fabs(l.z - z) < (oz + hz) * 0.92 { y = fmax(y, l.y + o.half.y) } }
+        let s = y * 3.0 + fabs(x) * 0.3 + (sz + z) * 0.05; if s < bests { bests = s; bestp = v3(x, y, z) }
+    } }
+    if bestp.y > r.deck_h.y { note(mut w, N_TEXT, 5); return false }
+    unhold(mut w, i); w.parcels[i].state = P_LOADED
+    let at = r.deck.add(v3(bestp.x, bestp.y + p.half.y + 0.01, bestp.z)).add(bo); let b = body_of(i)
+    let com = q.rot(w.phys.bodies[b].off.neg()); let base = w.phys.bodies[RIDE_BODY]
+    w.phys.grips[i] = Grip { on: 1, body: b.to_u32(), to: RIDE_BODY.to_u32(), p: at.add(com), q: q, force: (60.0 + p.kg * 26.0) * boost(w, U_STRAP), torque: (16.0 + p.kg * 8.0) * boost(w, U_STRAP), stiff: 16.0 }
+    w.phys.bodies[b].p = base.p.add(base.m.rot(at.add(com))); w.phys.bodies[b].q = base.q.mul(q); w.phys.bodies[b].v = base.v; w.phys.bodies[b].w = V3 {}; w.phys.bodies[b].group = 1; wake(mut w.phys.bodies[b]); wake(mut w.phys.bodies[RIDE_BODY])
+    sfx(mut w, X_DROP, w.hero.p, 0.6, 1.0); weigh(mut w)
+    true
+}
+pub fn weigh(mut w: World) { let m: f32 = 0.0; for i in 0..PARCELS { if w.parcels[i].state == P_LOADED { m = m + w.parcels[i].kg } }; w.ride.load = m }
+priv fn let_go(mut w: World, v: V3) { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); w.nhold = w.nhold - 1; w.phys.grips[i].on = 0; w.parcels[i].state = P_LOOSE; w.parcels[i].rest = 0.0; let b = body_of(i); w.phys.bodies[b].v = v; w.phys.bodies[b].group = 0; wake(mut w.phys.bodies[b]) }
+/// Buttons: grab, stack, put down, load, throw, stow and tape.
+pub fn handle(mut w: World, dt: f32) {
+    let press = w.input.press; let s = w.hero.state; w.target = 99
+    if s == H_TUMBLE || s == H_PATH { return }
+    let near = seek_parcel(w); if near < PARCELS { w.target = near.to_u32() }
+    if press & B_GRAB != 0 {
+        let more = near < PARCELS && w.nhold > 0 && w.parcels[near].flags & F_FLOATS == 0 && w.parcels[near].state != P_LOADED && w.nhold < arm_limit(w)
+        if near < PARCELS && (w.nhold == 0 || more) { let _ = take(mut w, near) }
+        else if w.nhold > 0 {
+            let i = w.hold[(w.nhold - 1).to_u64()].to_u64()
+            if deck_near(w) && w.ride.on == 0 { let _ = load(mut w, i) } else {
+                let b = body_of(i); let p = w.parcels[i]; let f = dir(w.hero.yaw); let gap = 0.42 + fmin(p.half.x, p.half.z); let front = w.hero.p.mad(f, gap); let gr = ray(w.phys, front.add(v3(0.0, 1.2, 0.0)), v3(0.0, -1.0, 0.0), 2.4, RAY_BODIES, b.to_u32()); let y = if gr.kind != HIT_NONE { front.y + 1.2 - gr.t } else { w.hero.p.y }
+                let v = w.hero.v; if w.nhold == 1 && v.len() < 3.0 { let q = w.phys.bodies[b].q; let up_ = q_yaw(yaw_of(q.rot(v3(0.0, 0.0, -1.0)))); w.phys.bodies[b].q = up_; w.phys.bodies[b].m = up_.m3(); w.phys.bodies[b].p = v3(front.x, y + p.half.y + 0.03, front.z).sub(up_.rot(w.phys.bodies[b].off)); w.phys.bodies[b].w = V3 {} }
+                let_go(mut w, v.mul(0.9)); sfx(mut w, X_DROP, w.hero.p, 0.5, 1.2) }
+        }
+    }
+    if w.input.held & B_THROW != 0 && w.nhold > 0 { w.aim = fmin(1.0, w.aim + dt * 1.4) } else if w.aim > 0.0 {
+        if w.nhold > 0 { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); let m = w.parcels[i].kg; let sp = (4.0 + 13.0 * w.aim) / (1.0 + m * 0.045) * boost(w, U_GRIP).sqrt(); let v = w.cam.look.add(v3(0.0, 0.34, 0.0)).unit().mul(sp).add(w.hero.v.mul(0.8)); let_go(mut w, v); let b = body_of(i); w.phys.bodies[b].w = right_of(w.hero.yaw).mul(-2.5); sfx(mut w, X_WHOOSH, w.hero.p, 0.6, 1.0); w.hero.reach_t = 1.0; w.hero.reach = w.hero.p.add(w.cam.look.mul(3.0)); w.drama = fmax(w.drama, w.aim * 0.4) }
+        w.aim = 0.0
+    }
+    if press & B_STOW != 0 {
+        if w.back != 0 && w.nhold == 0 { let i = (w.back - 1).to_u64(); w.back = 0; let _ = take(mut w, i) }
+        else if w.back == 0 && w.nhold > 0 { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); let p = w.parcels[i]; if fmax(p.half.x, fmax(p.half.y, p.half.z)) < 0.42 && p.kg < 18.0 { w.nhold = w.nhold - 1; w.back = i.to_u32() + 1; sfx(mut w, X_GRAB, w.hero.p, 0.5, 0.8) } else { note(mut w, N_TEXT, 6) } }
+    }
+    if press & B_REPAIR != 0 {
+        let i = if w.nhold > 0 { w.hold[0].to_u64() } else { near }
+        if i < PARCELS { let p = w.parcels[i]; let cap: f32 = 0.9; if p.level < 2 + (w.prog.up[U_TAPE.to_u64()] / 2) && p.cond < cap { w.parcels[i].cond = fmin(cap, p.cond + 0.12 + up(w, U_TAPE) * 0.01); w.parcels[i].level = p.level + 1; sfx(mut w, X_TAPE, w.hero.p, 0.8, 1.0); w.hero.reach_t = 1.0; w.hero.reach = w.phys.bodies[body_of(i)].p; w.hero.stun = 0.4; note(mut w, N_TEXT, 7) } else { note(mut w, N_TEXT, 8) } }
+    }
+}
+/// Aim every grip for this step.
+pub fn carry(mut w: World) {
+    let n = w.nhold.to_u64(); let load_: f32 = 0.0; let bulk: f32 = 0.0; let slip = boost(w, U_GRIP); let hv = if w.hero.state == H_RIDE { w.phys.bodies[RIDE_BODY].v } else { w.hero.v.add(w.hero.base) }
+    for k in 0..n {
+        let i = w.hold[k].to_u64(); let p = w.parcels[i]; let b = body_of(i); let ease_: f32 = if p.flags & F_SLIPPERY != 0 { 0.45 } else { 1.0 }; let kg = fmax(p.kg, 0.6)
+        load_ = load_ + (if p.flags & F_FLOATS != 0 { -6.0f32 } else { p.kg }); bulk = fmax(bulk, fmax(p.half.x, p.half.y)); w.phys.bodies[b].group = 3
+        // Every joint has to hold up everything above it, not just its own parcel.
+        let over: f32 = 0.0; for m in k + 1..n { over = over + w.parcels[w.hold[m].to_u64()].kg * (0.7 + 0.5 * (m - k).to_f32()) }
+        if k == 0 { let (at, q) = hold_pose(w, i); let com = at.sub(q.rot(w.phys.bodies[b].off)); w.phys.grips[i] = Grip { on: 1, body: b.to_u32(), to: 999, p: com, q: q, v: hv, force: (260.0 + kg * 64.0 + over * 30.0) * slip * ease_, torque: (24.0 + kg * 9.0 + over * 12.0) * slip * ease_, stiff: 17.0, strain: w.phys.grips[i].strain } }
+        else { let u = w.hold[k - 1].to_u64(); let o = w.parcels[u]; let ub = body_of(u); let at = v3(0.0, o.half.y + p.half.y + 0.01, 0.0).add(w.phys.bodies[ub].off).sub(w.phys.bodies[b].off); let steady = 1.0 + w.prog.up[U_STACK.to_u64()].to_f32() * 0.12; w.phys.grips[i] = Grip { on: 1, body: b.to_u32(), to: ub.to_u32(), p: at, q: Q {}, force: (26.0 + kg * 31.0 + over * 20.0) * steady * ease_ * slip, torque: (6.0 + kg * 4.0 + over * 5.0) * steady * ease_, stiff: 11.0, strain: w.phys.grips[i].strain } }
+        // Give a fresh grab a moment to swing into place before judging it.
+        w.parcels[i].rest = p.rest + 0.0166667; if p.rest < 1.1 { w.phys.grips[i].strain = fmin(w.phys.grips[i].strain, 0.3) }
+        if w.phys.grips[i].strain > (if k == 0 { 0.95f32 } else { 0.46f32 }) { w.nhold = k.to_u32(); for m in k..n { let x = w.hold[m].to_u64(); w.phys.grips[x].on = 0; w.phys.grips[x].strain = 0.0; w.parcels[x].state = P_LOOSE; w.phys.bodies[body_of(x)].group = 0 }; sfx(mut w, X_YELP, w.hero.p, 0.4, 1.4); note(mut w, N_TEXT, 9); break }
+    }
+    if w.back != 0 { let i = (w.back - 1).to_u64(); let p = w.parcels[i]; let b = body_of(i); let q = q_yaw(w.hero.yaw); let at = w.hero.p.add(v3(0.0, 1.16 - w.hero.crouch * 0.4, 0.0)).mad(dir(w.hero.yaw), -0.20 - fmin(p.half.x, p.half.z)); w.parcels[i].state = P_HELD; w.phys.bodies[b].group = 3; w.phys.grips[i] = Grip { on: 1, body: b.to_u32(), to: 999, p: at.sub(q.rot(w.phys.bodies[b].off)), q: q, v: hv, force: 200.0 + p.kg * 90.0, torque: 30.0 + p.kg * 9.0, stiff: 20.0 }; load_ = load_ + p.kg * 0.6 }
+    w.hero.load = fmax(0.0, load_); w.hero.bulk = bulk
+}
+priv fn drama_sound(mesh: u32) -> u32 { if mesh == M_P_PIANO || mesh == M_P_GUITAR || mesh == M_P_TUBA { X_PIANO } else if mesh == M_P_VASE || mesh == M_P_CHANDELIER || mesh == M_P_TANK_FRAME || mesh == M_P_ORB || mesh == M_P_TELEVISION || mesh == M_P_ICE_SWAN || mesh == M_P_EGG_TRAY { X_GLASS } else if mesh == M_P_ANVIL || mesh == M_P_BARREL || mesh == M_P_TROPHY || mesh == M_P_CANISTER || mesh == M_P_FRIDGE || mesh == M_P_ROBODOG { X_CLANK } else { X_THUD } }
+pub fn hurt(mut w: World, i: u64, amount: f32, at: V3) {
+    let p = w.parcels[i]; let a = fmin(amount, p.cond); if a <= 0.001 || p.state == P_WAIT || p.state == P_GONE { return }
+    w.parcels[i].cond = p.cond - a; w.parcels[i].hurt = 1.0; w.drama = fmax(w.drama, sat(a * 3.0)); if p.job < 3 { w.jobs.act[p.job.to_u64()].bumps = w.jobs.act[p.job.to_u64()].bumps + 1 }
+    let m = PACK_MESH[p.pack.to_u64()]; sfx(mut w, drama_sound(m), at, sat(0.35 + a * 2.0), 0.85 + rnd(w.tick, 4) * 0.35); let n = 4 + umin((a * 50.0).to_u32(), 26); burst(mut w, at, n, 2.0 + a * 9.0, 1.1, 0.07 + p.s * 0.02, PACK_A[p.pack.to_u64()], 2); note(mut w, N_DAMAGE, i.to_u32(), a, w.parcels[i].cond)
+    if p.cond > 0.0 && w.parcels[i].cond <= 0.001 { w.drama = 1.0; sfx(mut w, X_CRASH, at, 1.0, 1.0); burst(mut w, at, 40, 7.0, 1.6, 0.12, PACK_B[p.pack.to_u64()], 2); bump(mut w, S_WRECKED, 1.0); note(mut w, N_CLIP, 2, 1.0) }
+}
+/// Per-step life of every package.
+pub fn step_parcels(mut w: World, dt: f32) {
+    let thermal = less(w, U_THERMAL); let calm = less(w, U_WHISPER); let gyro = boost(w, U_GYRO); let wet = w.sky.rain; let sun = fmax(0.0, ((w.sky.hour - 6.0) * 0.2618).sin()) * (1.0 - w.sky.cloud * 0.6); let kind = 1.0 - 0.65 * w.assist
+    for i in 0..PARCELS {
+        let p = w.parcels[i]; if p.state == P_FREE || p.state == P_GONE { continue }
+        let bi = body_of(i); let b = w.phys.bodies[bi]; let f = p.flags; let id = p.pack.to_u64(); let frag = PACK_FRAG[id]; w.parcels[i].hurt = fmax(0.0, p.hurt - dt * 1.6)
+        if p.state == P_LOADED { let g = w.phys.grips[i]; if g.on == 0 || g.strain > 0.5 { w.phys.grips[i].on = 0; w.phys.grips[i].strain = 0.0; w.parcels[i].state = P_LOOSE; w.phys.bodies[bi].group = 0; sfx(mut w, X_ROPE, b.p, 0.8, 0.7); note(mut w, N_TEXT, 10); weigh(mut w) } }
+        if p.state == P_LOOSE || p.state == P_WAIT { if w.phys.bodies[bi].group == 1 && b.p.gap(w.phys.bodies[RIDE_BODY].p) > 3.4 { w.phys.bodies[bi].group = 0 } else if w.phys.bodies[bi].group == 3 { w.phys.bodies[bi].group = 0 } }
+        if f & F_FLOATS != 0 { w.phys.bodies[bi].float = if p.state == P_WAIT { 0.3 } else if p.state == P_LOOSE && b.p.y > w.hero.p.y + 3.3 { 0.94 } else { 1.35 } }
+        if p.state == P_WAIT { w.parcels[i].pv = b.v; continue }
+        let glass: f32 = if p.job < 3 && w.jobs.act[p.job.to_u64()].twist == T_GLASS { 1.5 } else { 1.0 }
+        let thr = 2.2 + (1.0 - frag) * 4.2 + (if p.state == P_LOADED { up(w, U_PLUSH) * 0.05 + 1.2 } else if p.state == P_HELD { 1.6 } else { 0.0 })
+        if b.hit > thr && frag > 0.0 { let a = (b.hit - thr) * (0.012 + frag * frag * 0.075) * less(w, U_PADDING) * glass * kind; hurt(mut w, i, fmin(a, 0.55), b.p) } else if b.hit > 1.5 && w.tick % 4 == 0 { sfx(mut w, X_THUD, b.p, sat(b.hit * 0.07), 1.25 - fmin(p.kg * 0.008, 0.6)) }
+        let ub = b.m.b; let acc = b.v.sub(p.pv).mul(1.0 / dt); w.parcels[i].pv = b.v
+        if f & F_LIQUID != 0 {
+            let l = b.m.loc(acc.cap(40.0)); let k: f32 = 38.0; let c = 2.2 * gyro; let gx = b.m.a.y * 18.0; let gz = b.m.c.y * 18.0; let vx = p.lvx + (0.0 - l.x - gx - k * p.lx - c * p.lvx) * dt; let vz = p.lvz + (0.0 - l.z - gz - k * p.lz - c * p.lvz) * dt; let x = clamp(p.lx + vx * dt, -1.0, 1.0); let z = clamp(p.lz + vz * dt, -1.0, 1.0)
+            w.parcels[i].lvx = vx; w.parcels[i].lvz = vz; w.parcels[i].lx = x; w.parcels[i].lz = z; let slosh = (x * x + z * z).sqrt(); let lim = 0.42 * gyro.sqrt() + (1.0 - p.fill) * 0.5
+            if slosh > lim || ub.y < 0.55 { let r = (if ub.y < 0.3 { 0.45f32 } else { (slosh - lim).max(0.0) * 0.55 + (0.55 - ub.y).max(0.0) * 0.4 }) * dt * kind; if r > 0.0 && p.fill > 0.0 { w.parcels[i].fill = fmax(0.0, p.fill - r); if w.tick % 5 == 0 { let d = b.m.rot(v3(x, 0.6, z)).mul(2.6).add(b.v); puff(mut w, b.p.add(b.m.rot(v3(x, p.half.y * 0.8, z).mul(0.6))), d, 0.7, 0.06 + p.half.x * 0.12, if f & F_HOT != 0 { hex(7029794) } else { hex(5223151) }, 1); if w.tick % 20 == 0 { sfx(mut w, X_SPLASH, b.p, 0.25, 1.7) } } } }
+        }
+        if f & F_UPRIGHT != 0 && ub.y < 0.5 { w.parcels[i].tilt = p.tilt + dt; if p.tilt > 0.5 && f & F_LIQUID == 0 { w.parcels[i].cond = fmax(0.0, p.cond - dt * 0.10 * frag * kind); w.parcels[i].hurt = fmax(w.parcels[i].hurt, 0.3) } } else { w.parcels[i].tilt = fmax(0.0, p.tilt - dt) }
+        let cool = dt / 170.0 * thermal * (1.0 + wet * 0.8) * (1.1 - 0.2 * sun); if f & F_HOT != 0 { w.parcels[i].temp = fmax(0.0, p.temp - cool * (if p.job < 3 && w.jobs.act[p.job.to_u64()].twist == T_HOT { 1.7f32 } else { 1.0f32 })) }
+        if f & F_COLD != 0 { let r = dt / 190.0 * thermal * (0.7 + 0.4 * sun) * (1.0 + w.sky.force[E_HEAT.to_u64()] * 1.2) * (if p.job < 3 && w.jobs.act[p.job.to_u64()].twist == T_COLD { 1.5f32 } else { 1.0f32 }); w.parcels[i].temp = fmax(0.0, p.temp - r); if w.tick % 24 == 0 && PACK_MESH[id] == M_P_ICE_SWAN { puff(mut w, b.p.sub(v3(0.0, p.half.y * 0.8, 0.0)), v3(0.0, -0.5, 0.0), 0.6, 0.05, hex(13628671), 1) } }
+        if f & F_HOT != 0 && w.tick % 14 == (i % 14).to_u32() && p.temp > 0.3 { puff(mut w, b.p.add(v3(0.0, p.half.y, 0.0)), v3(0.05, 0.7, 0.0), 1.3, 0.09 * p.s, hex(16777215), 3) }
+        if wet > 0.2 || b.wet > 0.5 { w.parcels[i].wet = fmin(1.0, p.wet + dt * (if b.wet > 0.5 { 0.25f32 } else { 0.012f32 * wet }) * less(w, U_DRY)); if w.parcels[i].wet > 0.7 { w.parcels[i].cond = fmax(0.05, p.cond - dt * 0.004 * less(w, U_DRY)) } } else { w.parcels[i].wet = fmax(0.0, p.wet - dt * 0.01) }
+        if f & F_SHIFTY != 0 { let m = PACK_KG[id] * (1.25 + 0.95 * (w.time * 0.5 + i.to_f32()).sin()); w.parcels[i].kg = m; let r = b.im * m; if r > 0.0 { w.phys.bodies[bi].im = 1.0 / m; w.phys.bodies[bi].ii = b.ii.mul(1.0 / r) } }
+        if f & (F_ALIVE | F_ESCAPES) != 0 || (p.job < 3 && w.jobs.act[p.job.to_u64()].twist == T_HAUNT) {
+            w.parcels[i].quirk = p.quirk - dt
+            if p.quirk <= 0.0 {
+                let k = w.tick + i.to_u32() * 7; w.parcels[i].quirk = (0.7 + rnd(k, 1) * 1.6) / fmax(0.3, calm)
+                if p.state == P_HELD || p.state == P_LOADED { let j = v3(rnd(k, 2) - 0.5, rnd(k, 3) * 0.8, rnd(k, 4) - 0.5).mul(p.kg * 3.4 * calm); push(mut w.phys.bodies[bi], v3(rnd(k, 5) - 0.5, 0.2, rnd(k, 6) - 0.5).mul(p.half.x), j) }
+                else { wake(mut w.phys.bodies[bi]); let away = b.p.sub(w.hero.p).flat(); let far = away.len(); let run = if f & F_ESCAPES != 0 && far < 16.0 { away.unit() } else { let a = rnd(k, 7) * 6.28; v3(a.cos(), 0.0, a.sin()) }; let v = run.mul((if f & F_ESCAPES != 0 { 4.6f32 } else { 1.8f32 }) * calm).add(v3(0.0, 4.0 + rnd(k, 8) * 1.4, 0.0)); let gr = b.touch != 0 || b.p.y - p.half.y < ground(b.p.x, b.p.z) + 0.4 || fabs(b.v.y) < 0.3; if gr { w.phys.bodies[bi].v = v; let up_ = b.m.b.cross(v3(0.0, 1.0, 0.0)); w.phys.bodies[bi].w = up_.mul(7.0).add(v3(0.0, rnd(k, 9) * 4.0 - 2.0, 0.0)) } }
+                if f & F_NOISY != 0 || rnd(k, 10) < 0.3 { let m = PACK_MESH[id]; sfx(mut w, if m == M_P_ROBODOG { X_BARK } else if m == M_P_PIANO || m == M_P_TUBA { X_PIANO } else if m == M_P_DINOSAUR { X_HONK } else { X_CLANK }, b.p, 0.4, if m == M_P_DINOSAUR { 0.5 } else { 1.2 }) }
+            }
+        } else if f & F_NOISY != 0 && w.tick % 170 == (i * 13).to_u32() % 170 { sfx(mut w, if PACK_MESH[id] == M_P_PIANO || PACK_MESH[id] == M_P_TUBA || PACK_MESH[id] == M_P_GUITAR { X_PIANO } else { X_BELL }, b.p, 0.35, 0.8 + rnd(w.tick, 3) * 0.6) }
+        let area = p.half.x * p.half.y * 4.0; let gust = w.sky.wind.mul(area * 0.55 / fmax(p.kg, 0.5)).cap(9.0); if gust.len2() > 0.2 && (b.p.y > ground(b.p.x, b.p.z) + 1.0 || f & F_FLOATS != 0) { w.phys.bodies[bi].v = w.phys.bodies[bi].v.mad(gust, dt) }
+        if b.p.y < -12.0 || b.p.x < -40.0 || b.p.x > EAST + 40.0 || b.p.z < -40.0 || b.p.z > QUAY + 260.0 || b.p.y > 260.0 { lost(mut w, i) }
+    }
+}
+/// The lost-and-found van returns strays, slightly worse for wear.
+pub fn lost(mut w: World, i: u64) {
+    unhold(mut w, i); let b = body_of(i); let at = w.hero.safe.add(v3(0.6, 0.4 + w.parcels[i].half.y, 0.6)); w.phys.grips[i].on = 0; w.parcels[i].state = P_LOOSE; w.phys.bodies[b].group = 0; w.phys.bodies[b].p = at; w.phys.bodies[b].q = Q {}; w.phys.bodies[b].v = V3 {}; w.phys.bodies[b].w = V3 {}; wake(mut w.phys.bodies[b]); w.parcels[i].cond = fmax(0.05, w.parcels[i].cond - 0.08); note(mut w, N_TEXT, 11)
+}

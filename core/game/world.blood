@@ -1,0 +1,214 @@
+/// Every piece of live state, in one flat block of memory owned by the host page.
+namespace dod
+
+pub const B_JUMP: u32 = 1
+pub const B_SPRINT: u32 = 2
+pub const B_CROUCH: u32 = 4
+pub const B_GRAB: u32 = 8
+pub const B_THROW: u32 = 16
+pub const B_USE: u32 = 32
+pub const B_GRAPPLE: u32 = 64
+pub const B_TRICK: u32 = 128
+pub const B_STOW: u32 = 256
+pub const B_HORN: u32 = 512
+pub const B_RESET: u32 = 1024
+pub const B_REPAIR: u32 = 2048
+pub const B_AIM: u32 = 4096
+@repr(C) @derive(Copy)
+pub struct Input { pub mx: f32 = 0.0, pub my: f32 = 0.0, pub yaw: f32 = 0.0, pub pitch: f32 = 0.0, pub held: u32 = 0, pub press: u32 = 0, pub zoom: f32 = 0.0, pub free: u32 = 0 }
+
+pub const H_GROUND: u32 = 0
+pub const H_AIR: u32 = 1
+pub const H_SLIDE: u32 = 2
+pub const H_ROLL: u32 = 3
+pub const H_PATH: u32 = 4
+pub const H_WALL: u32 = 5
+pub const H_CLIMB: u32 = 6
+pub const H_HANG: u32 = 7
+pub const H_SWING: u32 = 8
+pub const H_GLIDE: u32 = 9
+pub const H_SWIM: u32 = 10
+pub const H_TUMBLE: u32 = 11
+pub const H_RIDE: u32 = 12
+pub const H_UPWALL: u32 = 13
+pub const HERO_BODY: u64 = 95
+@repr(C) @derive(Copy)
+pub struct Hero {
+    pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub pp: V3 = V3 {}, pub yaw: f32 = 0.0, pub pyaw: f32 = 0.0
+    pub state: u32 = 0, pub t: f32 = 0.0, pub air: f32 = 0.0, pub coyote: f32 = 0.0, pub jbuf: f32 = 0.0, pub stam: f32 = 100.0
+    pub n: V3 = V3 {}, pub side: f32 = 0.0, pub from: V3 = V3 {}, pub over: V3 = V3 {}, pub to: V3 = V3 {}, pub dur: f32 = 0.0, pub exit: V3 = V3 {}
+    pub top: f32 = 0.0, pub gait: f32 = 0.0, pub lean: f32 = 0.0, pub crouch: f32 = 0.0
+    pub spin: f32 = 0.0, pub spin_v: f32 = 0.0, pub spin_axis: u32 = 0, pub spun: f32 = 0.0
+    pub rope: V3 = V3 {}, pub line: f32 = 0.0, pub rope_t: f32 = 0.0
+    pub lock: f32 = 0.0, pub last_wall: f32 = 0.0, pub dash: u32 = 0, pub walls: u32 = 0
+    pub combo: f32 = 0.0, pub chain: u32 = 0, pub combo_t: f32 = 0.0, pub last: u32 = 0, pub flash: f32 = 0.0, pub seen: [u32; 4] = [0; 4]
+    pub load: f32 = 0.0, pub bulk: f32 = 0.0, pub stun: f32 = 0.0, pub squash: f32 = 0.0, pub base: V3 = V3 {}
+    pub reach: V3 = V3 {}, pub reach_t: f32 = 0.0, pub wave: f32 = 0.0, pub impact: f32 = 0.0, pub safe: V3 = V3 {}, pub safe_t: f32 = 0.0, pub surf: u32 = 0
+}
+@repr(C) @derive(Copy)
+pub struct Wheel { pub at: V3 = V3 {}, pub r: f32 = 0.0, pub steer: f32 = 0.0, pub spin: f32 = 0.0, pub comp: f32 = 0.0, pub on: u32 = 0, pub mesh: u32 = 0, pub wide: f32 = 1.0 }
+@repr(C) @derive(Copy)
+pub struct Ride {
+    pub id: u32 = 0, pub live: u32 = 0, pub on: u32 = 0, pub kind: u32 = 0, pub nw: u32 = 0
+    pub speed: f32 = 0.0, pub accel: f32 = 0.0, pub grip: f32 = 0.0, pub cap: f32 = 0.0, pub stab: f32 = 0.0, pub kg: f32 = 0.0
+    pub steer: f32 = 0.0, pub fwd: f32 = 0.0, pub crank: f32 = 0.0, pub air: f32 = 0.0, pub fuel: f32 = 1.0, pub thrust: f32 = 0.0, pub load: f32 = 0.0, pub base: f32 = 2.0
+    pub seat: V3 = V3 {}, pub deck: V3 = V3 {}, pub deck_h: V3 = V3 {}, pub ride_h: f32 = 0.0
+    pub pp: V3 = V3 {}, pub pq: Q = Q {}, pub cool: f32 = 0.0, pub spun: f32 = 0.0, pub flipped: f32 = 0.0, pub skid: f32 = 0.0, pub contact: f32 = 0.0, pub cheer: f32 = 0.0, pub dry: f32 = 0.0
+}
+pub const PARCELS: u64 = 32
+pub const P_FREE: u32 = 0
+pub const P_WAIT: u32 = 1
+pub const P_HELD: u32 = 2
+pub const P_LOADED: u32 = 3
+pub const P_LOOSE: u32 = 4
+pub const P_GONE: u32 = 5
+/// One package. Its body lives in physics slot `PARCEL_BODY + index`.
+@repr(C) @derive(Copy)
+pub struct Parcel {
+    pub state: u32 = 0, pub pack: u32 = 0, pub job: u32 = 0, pub drop: u32 = 0, pub flags: u32 = 0
+    pub cond: f32 = 1.0, pub temp: f32 = 1.0, pub fill: f32 = 1.0, pub wet: f32 = 0.0, pub tilt: f32 = 0.0
+    pub half: V3 = V3 {}, pub kg: f32 = 0.0, pub s: f32 = 1.0, pub slot: u32 = 0, pub quirk: f32 = 0.0, pub rest: f32 = 0.0, pub lx: f32 = 0.0, pub lz: f32 = 0.0, pub lvx: f32 = 0.0, pub lvz: f32 = 0.0, pub pv: V3 = V3 {}
+    pub pp: V3 = V3 {}, pub pq: Q = Q {}, pub hurt: f32 = 0.0, pub level: u32 = 0
+}
+pub const RIDE_BODY: u64 = 0
+pub const PARCEL_BODY: u64 = 2
+pub const LOOSE_BODY: u64 = 40
+pub const LOOSE_MAX: u64 = 28
+
+pub const DROPS: u64 = 8
+@repr(C) @derive(Copy)
+pub struct Job {
+    pub live: u32 = 0, pub scene: u32 = 0, pub twist: u32 = 0, pub pack: u32 = 0, pub count: u32 = 1, pub client: u32 = 0, pub from: u32 = 0
+    pub to: [u32; 8] = [0; 8], pub drops: u32 = 1, pub done: u32 = 0, pub pay: f32 = 0.0, pub limit: f32 = 0.0, pub clock: f32 = 0.0, pub dist: f32 = 0.0
+    pub picked: u32 = 0, pub style: f32 = 0.0, pub seed: u32 = 0, pub sum: f32 = 0.0, pub flags: u32 = 0, pub bumps: u32 = 0, pub tumbles: u32 = 0, pub smash: u32 = 0
+    pub used: u32 = 0, pub heat: f32 = 0.0, pub mode: u32 = 0, pub level: u32 = 1, pub custom: u32 = 0
+}
+pub const OFFERS: u64 = 6
+pub const ACTIVE: u64 = 3
+@repr(C) @derive(Copy)
+pub struct Outcome { pub client: u32 = 0, pub pack: u32 = 0, pub scene: u32 = 0, pub twist: u32 = 0, pub pay: f32 = 0.0, pub tip: f32 = 0.0, pub style: f32 = 0.0, pub cond: f32 = 0.0, pub temp: f32 = 0.0, pub fill: f32 = 0.0, pub time: f32 = 0.0, pub limit: f32 = 0.0, pub stars: u32 = 0, pub line: u32 = 0, pub kind: u32 = 0, pub level: u32 = 0, pub at: f32 = 0.0, pub flags: u32 = 0 }
+@repr(C)
+pub struct Jobs { pub offers: [Job; 6], pub act: [Job; 3], pub results: [Outcome; 24], pub nresult: u32, pub refresh: f32, pub seed: u32, pub focus: u32, pub mode: u32, pub mode_t: f32, pub mode_score: f32, pub mode_goal: u32, pub mode_best: f32, pub editor: Job }
+
+@repr(C) @derive(Copy)
+pub struct Client { pub count: u32 = 0, pub mood: f32 = 0.0, pub last: u32 = 0 }
+pub const REPS: u64 = 8
+pub const R_FAST: u64 = 0
+pub const R_GENTLE: u64 = 1
+pub const R_PARKOUR: u64 = 2
+pub const R_RELIABLE: u64 = 3
+pub const R_CHAOS: u64 = 4
+pub const R_BIG: u64 = 5
+pub const R_LUX: u64 = 6
+pub const R_AUTO: u64 = 7
+pub const REP_NAME: [str; 8] = ["Fast Courier", "Fragile Specialist", "Parkour Delivery", "Reliable", "Chaotic Delivery", "Oversized Expert", "Luxury Service", "Automation"]
+@repr(C)
+pub struct Prog {
+    pub cash: f64, pub xp: f64, pub level: u32, pub gems: u32
+    pub up: [u32; 64], pub own: [u32; 64], pub stat: [f64; 64], pub feat: [u32; 256], pub rep: [f32; 8], pub clients: [Client; 128]
+    pub parts: [u32; 32], pub plan: u32, pub shirt: u32, pub trim: u32, pub hat: u32, pub hair: u32, pub skin: u32, pub look: u32, pub livery: u32, pub parts_own: [u32; 256]
+    pub daily: u32, pub daily_best: f32, pub best: [f32; 16], pub prestige: u32, pub played: f64, pub tutorial: u32, pub last_ride: u32, pub hue: u32
+}
+@repr(C) @derive(Copy)
+pub struct Crew { pub live: u32 = 0, pub face: u32 = 0, pub skill: u32 = 0, pub grade: f32 = 1.0, pub zone: u32 = 0, pub done: f64 = 0.0, pub ride: u32 = 0, pub t: f32 = 0.0 }
+pub const CREWS: u64 = 16
+@repr(C) @derive(Copy)
+pub struct Rival { pub cash: f32 = 0.0, pub mood: f32 = 0.0 }
+@repr(C)
+pub struct Biz {
+    pub crew: [Crew; 16], pub hub: [u32; 10], pub gear: [u32; 8], pub priority: [f32; 10], pub share: [f32; 60], pub rivals: [Rival; 5], pub bid: f32
+    pub stock: f64, pub sorted: f64, pub total: f64, pub income: f64, pub broken: f64, pub rate: f32, pub cash_rate: f32, pub hurt: f32, pub happy: f32, pub busy: f32, pub lead: f32, pub hist: [f32; 60], pub hist_t: f32, pub away: f64, pub away_n: f64, pub bank: f64
+}
+
+pub const CARS: u64 = 52
+@repr(C) @derive(Copy)
+pub struct Car { pub p: V3 = V3 {}, pub pp: V3 = V3 {}, pub yaw: f32 = 0.0, pub pyaw: f32 = 0.0, pub axis: u32 = 0, pub road: u32 = 0, pub way: f32 = 1.0, pub s: f32 = 0.0, pub v: f32 = 0.0, pub mesh: u32 = 0, pub a: u32 = 0, pub turn: f32 = -1.0, pub p0: V3 = V3 {}, pub p1: V3 = V3 {}, pub p2: V3 = V3 {}, pub nx: u32 = 0, pub nr: u32 = 0, pub nw: f32 = 1.0, pub len: f32 = 1.0, pub bump: f32 = 0.0, pub honk: f32 = 0.0, pub live: u32 = 0, pub rider: u32 = 0, pub taste: f32 = 1.0 }
+pub const PEDS: u64 = 110
+@repr(C) @derive(Copy)
+pub struct Ped { pub p: V3 = V3 {}, pub pp: V3 = V3 {}, pub yaw: f32 = 0.0, pub pyaw: f32 = 0.0, pub kind: u32 = 0, pub block: u32 = 0, pub s: f32 = 0.0, pub way: f32 = 1.0, pub v: f32 = 1.3, pub off: f32 = 0.0, pub seed: u32 = 0, pub gait: f32 = 0.0, pub state: u32 = 0, pub t: f32 = 0.0, pub hop: f32 = 0.0, pub live: u32 = 0, pub side: V3 = V3 {} }
+
+@repr(C)
+pub struct Sky {
+    pub hour: f32, pub rain: f32, pub fog: f32, pub cloud: f32, pub wet: f32, pub gust: f32, pub wind: V3, pub bolt: f32, pub warm: f32, pub power: f32
+    pub kind: u32, pub next: f32, pub event: u32, pub ev_t: f32, pub ev_next: f32, pub ev_warn: f32, pub ev_at: V3, pub force: [f32; 32], pub want: u32, pub want_t: f32, pub day: u32
+}
+pub const FX: u64 = 900
+@repr(C) @derive(Copy)
+pub struct Bit { pub p: V3 = V3 {}, pub v: V3 = V3 {}, pub life: f32 = 0.0, pub max: f32 = 1.0, pub s: f32 = 0.1, pub a: u32 = 0, pub kind: u32 = 0, pub spin: f32 = 0.0 }
+@repr(C) @derive(Copy)
+pub struct Sound { pub id: u32 = 0, pub vol: f32 = 0.0, pub pitch: f32 = 1.0, pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0 }
+@repr(C) @derive(Copy)
+pub struct Note { pub kind: u32 = 0, pub id: u32 = 0, pub a: f32 = 0.0, pub b: f32 = 0.0 }
+@repr(C) @derive(Copy)
+pub struct Cam { pub eye: V3 = V3 {}, pub at: V3 = V3 {}, pub fov: f32 = 1.05, pub dist: f32 = 4.6, pub shake: f32 = 0.0, pub peye: V3 = V3 {}, pub pat: V3 = V3 {}, pub roll: f32 = 0.0, pub look: V3 = V3 {}, pub bob: f32 = 0.0, pub kick: f32 = 0.0, pub lag: V3 = V3 {}, pub mode: u32 = 0 }
+pub const LIVE: u64 = 6000
+
+/// Joint targets for one frame of character animation, in the courier's own frame.
+@repr(C) @derive(Copy)
+pub struct Pose { pub hip: V3 = V3 { y: 0.92 }, pub hq: Q = Q {}, pub chest: Q = Q {}, pub head: Q = Q {}, pub lh: V3 = V3 {}, pub rh: V3 = V3 {}, pub lf: V3 = V3 {}, pub rf: V3 = V3 {}, pub lq: Q = Q {}, pub rq: Q = Q {}, pub knee: V3 = V3 { z: -1.0 }, pub elbow: V3 = V3 { y: -1.0, z: 0.6 } }
+pub const TAPE: u64 = 3000
+/// The host page reads and writes the first five fields directly; keep their order.
+@repr(C)
+pub struct World {
+    pub input: Input, pub hud: [f32; 128], pub nlive: u32, pub nsound: u32, pub nnote: u32, pub ntape: u32
+    pub sounds: [Sound; 64], pub notes: [Note; 48], pub tape: [f64; 3000], pub live: [Inst; 6000]
+    pub city: City, pub phys: Phys
+    pub hero: Hero, pub ride: Ride, pub wheels: [Wheel; 6], pub parcels: [Parcel; 32], pub jobs: Jobs, pub prog: Prog, pub biz: Biz
+    pub cars: [Car; 52], pub peds: [Ped; 110], pub sky: Sky, pub bits: [Bit; 900], pub bit_n: u32, pub cam: Cam
+    pub time: f32, pub seed: u32, pub tick: u32, pub scene: u32, pub slow: f32, pub shake: f32, pub calm: u32
+    pub target: u32, pub target_d: f32, pub near: u32, pub near_kind: u32, pub loose_of: [u32; 28], pub lpp: [V3; 28], pub lpq: [Q; 28], pub bpp: V3, pub bpq: Q, pub hold: [u32; 8], pub nhold: u32, pub back: u32, pub aim: f32, pub sfx_t: f32, pub drama: f32, pub replay_t: f32, pub assist: f32, pub cruelty: f32
+    pub pose: Pose, pub pose_from: Pose, pub pose_t: f32, pub pose_state: u32, pub tray: V3, pub tray_q: Q, pub tray_v: V3, pub tray_t: f32, pub votes: u32
+}
+/// Strength of upgrade `id` in its own units.
+pub fn up(w: World, id: u32) -> f32 { let i = id.to_u64(); w.prog.up[i].to_f32() * UP_STEP[i] }
+/// Same, as a multiplier: 6% becomes 1.06.
+pub fn boost(w: World, id: u32) -> f32 { 1.0 + up(w, id) * 0.01 }
+pub fn less(w: World, id: u32) -> f32 { fmax(0.15, 1.0 - up(w, id) * 0.01) }
+pub fn sfx(mut w: World, id: u32, p: V3, vol: f32, pitch: f32 = 1.0) { if w.nsound < 64 { w.sounds[w.nsound.to_u64()] = Sound { id: id, vol: vol, pitch: pitch, x: p.x, y: p.y, z: p.z }; w.nsound = w.nsound + 1 } }
+pub fn note(mut w: World, kind: u32, id: u32, a: f32 = 0.0, b: f32 = 0.0) { if w.nnote < 48 { w.notes[w.nnote.to_u64()] = Note { kind: kind, id: id, a: a, b: b }; w.nnote = w.nnote + 1 } }
+pub fn bump(mut w: World, metric: u32, by: f32) { let i = (metric - 100).to_u64(); w.prog.stat[i] = w.prog.stat[i] + by.to_f64() }
+pub fn best(mut w: World, metric: u32, v: f32) { let i = (metric - 100).to_u64(); if v.to_f64() > w.prog.stat[i] { w.prog.stat[i] = v.to_f64() } }
+pub fn stat(w: World, metric: u32) -> f32 { w.prog.stat[(metric - 100).to_u64()].to_f32() }
+pub fn puff(mut w: World, p: V3, v: V3, life: f32, s: f32, a: u32, kind: u32) { let i = (w.bit_n % 900).to_u64(); w.bit_n = (w.bit_n + 1) % 900000; w.bits[i] = Bit { p: p, v: v, life: life, max: life, s: s, a: a, kind: kind, spin: v.x * 3.0 + v.z } }
+pub fn burst(mut w: World, p: V3, n: u32, speed: f32, life: f32, s: f32, a: u32, kind: u32) { for i in 0..n { let k = w.tick * 31 % 100000 + i; let d = v3(rnd(k, 1) * 2.0 - 1.0, rnd(k, 2) * 1.2 - 0.1, rnd(k, 3) * 2.0 - 1.0); let c = if a == 0 { pop_c(k) } else { a }; puff(mut w, p.mad(d, 0.12), d.mul(speed * (0.5 + rnd(k, 4))), life * (0.6 + 0.6 * rnd(k, 5)), s * (0.6 + 0.8 * rnd(k, 6)), c, kind) } }
+
+pub const X_STEP: u32 = 1
+pub const X_JUMP: u32 = 2
+pub const X_LAND: u32 = 3
+pub const X_THUD: u32 = 4
+pub const X_CRASH: u32 = 5
+pub const X_WHOOSH: u32 = 6
+pub const X_GRAB: u32 = 7
+pub const X_DROP: u32 = 8
+pub const X_BOING: u32 = 9
+pub const X_COIN: u32 = 10
+pub const X_CHEER: u32 = 11
+pub const X_HONK: u32 = 12
+pub const X_BELL: u32 = 13
+pub const X_SPLASH: u32 = 14
+pub const X_GLASS: u32 = 15
+pub const X_BARK: u32 = 16
+pub const X_ROPE: u32 = 17
+pub const X_SKID: u32 = 18
+pub const X_THUNDER: u32 = 19
+pub const X_YELP: u32 = 20
+pub const X_WARN: u32 = 21
+pub const X_TAPE: u32 = 22
+pub const X_PIANO: u32 = 23
+pub const X_FAIL: u32 = 24
+pub const X_SLIDE: u32 = 25
+pub const X_QUACK: u32 = 26
+pub const X_POP: u32 = 27
+pub const X_CLANK: u32 = 28
+
+pub const N_MOVE: u32 = 1
+pub const N_RESULT: u32 = 2
+pub const N_FEAT: u32 = 3
+pub const N_EVENT: u32 = 4
+pub const N_LEVEL: u32 = 5
+pub const N_TEXT: u32 = 6
+pub const N_COMBO: u32 = 7
+pub const N_PICKED: u32 = 8
+pub const N_DAMAGE: u32 = 9
+pub const N_CLIP: u32 = 10
+pub const N_WARN: u32 = 11

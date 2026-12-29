@@ -1,0 +1,84 @@
+/// The lie of the land: one height function used by physics, wheels, feet and the renderer.
+namespace dod
+
+pub const PITCH: f32 = 96.0
+pub const COLS: u64 = 12
+pub const ROWS: u64 = 11
+pub const EAST: f32 = 1152.0
+pub const QUAY: f32 = 1068.0
+pub const WATER: f32 = -1.5
+pub const HILL_X: f32 = 125.0
+pub const HILL_Z: f32 = 115.0
+pub const TRENCH: f32 = 6.3
+pub const LOW_Z: f32 = 624.0
+pub const LOW_X: f32 = 528.0
+pub const LOW_A: f32 = 288.0
+pub const LOW_B: f32 = 864.0
+pub const DEEP: f32 = -7.0
+
+pub fn hill(x: f32, z: f32) -> f32 {
+    let dx = x - HILL_X; let dz = z - HILL_Z; let d = (dx * dx + dz * dz).sqrt()
+    let h = 75.0 * (1.0 - smooth(20.0, 390.0, d))
+    // Beyond the last roads the land climbs into the backdrop.
+    let e = fmax(fmax(-24.0 - x, x - (EAST + 24.0)), -24.0 - z)
+    if e > 0.0 && z < QUAY { h + smooth(0.0, 420.0, e) * 120.0 * (0.75 + 0.35 * noise2(x * 0.011, z * 0.011, 7)) } else { h }
+}
+priv fn road_gap(x: f32, last: f32) -> f32 { let k = clamp((x / PITCH + 0.5).floor(), 0.0, last); fabs(x - k * PITCH) }
+/// How far into the Underline trench a point is. 0 outside, 1 on the floor.
+pub fn trench(x: f32, z: f32) -> f32 {
+    let a: f32 = if fabs(z - LOW_Z) < TRENCH && x > LOW_A && x < LOW_B { fmin(smooth(LOW_A + 8.0, LOW_A + 44.0, x), 1.0 - smooth(LOW_B - 44.0, LOW_B - 8.0, x)) } else { 0.0 }
+    let b: f32 = if fabs(x - LOW_X) < TRENCH && z > LOW_A && z < LOW_B { fmin(smooth(LOW_A + 8.0, LOW_A + 44.0, z), 1.0 - smooth(LOW_B - 44.0, LOW_B - 8.0, z)) } else { 0.0 }
+    fmax(a, b)
+}
+pub fn on_road(x: f32, z: f32) -> bool { x > -8.0 && x < EAST + 8.0 && z > -8.0 && z < QUAY && (road_gap(x, 12.0) < 7.0 || road_gap(z, 11.0) < 7.0) }
+pub fn ground(x: f32, z: f32) -> f32 {
+    if z > QUAY { return if x > -400.0 { -8.0 } else { hill(x, z) } }
+    let h = hill(x, z)
+    if x < -14.0 || x > EAST + 14.0 || z < -14.0 { return h }
+    let g = fmin(road_gap(x, 12.0), road_gap(z, 11.0))
+    let curb = 0.15 * smooth(7.0, 7.15, g)
+    if h < 0.5 && x > LOW_A && x < LOW_B && z > LOW_A && z < LOW_B { let t = trench(x, z); if t > 0.0 { return mix(h + curb, DEEP, t) } }
+    h + curb
+}
+pub fn slope(x: f32, z: f32) -> V3 {
+    let t = trench(x, z)
+    if z > QUAY - 1.0 { return v3(0.0, 1.0, 0.0) }
+    if t > 0.0 && t < 1.0 { let e: f32 = 0.5; return v3((ground(x - e, z) - ground(x + e, z)) * (if fabs(z - LOW_Z) < TRENCH { 1.0f32 } else { 0.0f32 }), 1.0, (ground(x, z - e) - ground(x, z + e)) * (if fabs(x - LOW_X) < TRENCH { 1.0f32 } else { 0.0f32 })).unit() }
+    let e: f32 = 1.0
+    let a = hill(x - e, z) - hill(x + e, z); let b = hill(x, z - e) - hill(x, z + e)
+    if fabs(a) + fabs(b) < 0.0001 { v3(0.0, 1.0, 0.0) } else { v3(a, 2.0 * e, b).unit() }
+}
+pub fn water_line(p: V3) -> f32 { if p.z > QUAY { WATER } else { -100.0 } }
+
+pub const D_DOWNTOWN: u32 = 0
+pub const D_SUBURB: u32 = 1
+pub const D_INDUSTRY: u32 = 2
+pub const D_CAMPUS: u32 = 3
+pub const D_NEON: u32 = 4
+pub const D_LUX: u32 = 5
+pub const D_HARBOR: u32 = 6
+pub const D_HILL: u32 = 7
+pub const D_UNDER: u32 = 8
+pub const D_FARM: u32 = 9
+pub const DISTRICTS: u64 = 10
+pub const DISTRICT_NAME: [str; 10] = ["Downtown", "Suburbia", "Industrial Zone", "University", "Entertainment District", "Luxury District", "Harbor", "Mountain Heights", "The Underline", "The Outskirts"]
+pub const MAP: str = "777755333111777755333111777555333111775500031111995000004411999000004441999000004441992200044411922220044111922226666611222666666666"
+pub fn block_kind(i: u64, j: u64) -> u32 { if i >= COLS || j >= ROWS { return D_FARM }; let b: [u8] = MAP; (b[j * 12 + i] - 48).to_u32() }
+pub fn district_at(p: V3) -> u32 {
+    if p.y < -2.5 && p.z < QUAY { return D_UNDER }
+    if p.z > QUAY { return D_HARBOR }
+    block_kind(clamp(p.x / PITCH, 0.0, 11.0).to_u64(), clamp(p.z / PITCH, 0.0, 10.0).to_u64())
+}
+
+/// Grid lines per block. They sit exactly on kerbs and trench walls so the drawn ground
+/// matches the walked ground.
+pub const LINES: [f32; 18] = [0.0, 3.5, 7.0, 7.15, 11.0, 20.0, 30.0, 41.69, 41.71, 48.0, 54.29, 54.31, 66.0, 76.0, 85.0, 88.85, 89.0, 92.5]
+pub const GX: u64 = 233
+pub const GZ: u64 = 215
+priv const EDGE: [f32; 8] = [-1500.0, -700.0, -360.0, -200.0, -110.0, -50.0, -14.0, -7.0]
+pub fn grid_line(i: u64, blocks: u64) -> f32 {
+    if i < 8 { return EDGE[i] }
+    let k = i - 8; let n = blocks * 18
+    if k <= n { return (k / 18).to_f32() * PITCH + (if k % 18 == 0 { 0.0f32 } else { LINES[k % 18] }) }
+    blocks.to_f32() * PITCH - EDGE[7 - (k - n - 1)]
+}

@@ -1,0 +1,54 @@
+# group | name | levels | base cost | effect line (%=per-level amount) | per level
+# Order matters: line number is the upgrade id used by the core (U_* constants are generated).
+Character | Sensible Shoes | 6 | 40 | +%% run speed | 4 | RUN
+Character | Leg Day | 6 | 60 | +%% jump height | 7 | JUMP
+Character | Lungs | 6 | 50 | +%% stamina | 15 | STAMINA
+Character | Second Breakfast | 6 | 70 | +%% stamina recovery | 14 | REGEN
+Character | Arm Day | 6 | 80 | carry +% kg before you slow down | 6 | STRENGTH
+Character | Low Centre of Gravity | 6 | 90 | +%% stumble resistance | 12 | STEADY
+Character | Air Manners | 6 | 90 | +%% air control | 12 | AIR
+Character | Rubber Bones | 6 | 80 | fall +% m further unharmed | 1.2 | BONES
+Character | Waterproof Trousers | 6 | 60 | +%% swim speed | 16 | SWIM
+Parkour | Sticky Soles | 6 | 90 | +%% wall-run time | 14 | WALLRUN
+Parkour | Vault Theory | 6 | 80 | +%% vault speed | 8 | VAULT
+Parkour | Long Fingers | 6 | 90 | reach ledges % cm higher | 9 | REACH
+Parkour | Slippery Knees | 6 | 60 | +%% slide distance | 12 | SLIDE
+Parkour | Roll With It | 6 | 80 | +%% impact absorbed by rolls | 9 | ROLL
+Parkour | Company Umbrella | 6 | 220 | glide % m further per storey (first level unlocks it) | 1 | GLIDE
+Parkour | Grapple Line | 6 | 260 | grapple reach +% m (first level unlocks it) | 5 | GRAPPLE
+Parkour | Coyote Diplomacy | 6 | 70 | +% ms to jump after a ledge | 25 | COYOTE
+Parkour | Show-Off | 6 | 100 | +%% style pay | 10 | STYLE
+Package Handling | Bubble Wrap | 6 | 60 | -%% impact damage | 8 | PADDING
+Package Handling | Oven Gloves | 6 | 50 | +%% grip strength | 14 | GRIP
+Package Handling | Insulated Bag | 6 | 90 | -%% temperature loss | 13 | THERMAL
+Package Handling | Gyro Tray | 6 | 140 | +%% liquid stability | 12 | GYRO
+Package Handling | Bungee Cords | 6 | 80 | +%% strap strength | 18 | STRAP
+Package Handling | Deeper Backpack | 6 | 120 | +% stacked parcel supported | 1 | STACK
+Package Handling | Raincoat for Boxes | 6 | 60 | -%% water damage | 15 | DRY
+Package Handling | Repair Tape | 6 | 110 | repair +% condition per roll | 5 | TAPE
+Package Handling | Package Whisperer | 6 | 160 | -%% chaos from lively cargo | 11 | WHISPER
+Transportation | Pedal Harder | 6 | 80 | +%% human-powered speed | 6 | PEDAL
+Transportation | Motor Tune | 6 | 180 | +%% motor power | 6 | MOTOR
+Transportation | Better Brakes | 6 | 120 | +%% braking | 12 | BRAKE
+Transportation | Grippy Tyres | 6 | 140 | +%% tyre grip | 6 | TYRE
+Transportation | Plush Suspension | 6 | 160 | -%% jolts reaching cargo | 9 | PLUSH
+Transportation | Roll Cage Charm | 6 | 130 | +%% anti-roll | 12 | ANTIROLL
+Transportation | Fast Whistle | 6 | 90 | vehicle recall -% s | 1.5 | RECALL
+Transportation | Tow Ball | 6 | 300 | vehicles haul % kg more | 120 | TOW
+Transportation | Bribed Meter Maid | 6 | 70 | -%% crash fines | 15 | FINES
+Business | Firm Handshake | 6 | 120 | +%% contract pay | 4 | PAY
+Business | Bigger Tips Jar | 6 | 100 | +%% tips | 10 | TIPS
+Business | Corner Office | 6 | 600 | +% employee slots | 2 | STAFF
+Business | Training Montage | 6 | 700 | +%% crew speed | 9 | TRAIN
+Business | Careful Now Posters | 6 | 600 | -%% crew damage | 9 | CAREFUL
+Business | Warehouse Shelving | 6 | 800 | +%% depot capacity | 20 | SHELF
+Business | Loud Jingle | 6 | 500 | +%% market pull | 9 | JINGLE
+Business | Night Shift | 6 | 900 | +% h of offline work | 2 | OFFLINE
+Business | Loyalty Stamps | 6 | 400 | +%% repeat customers | 10 | LOYAL
+Technology | Route Goggles | 6 | 150 | +%% guide range | 20 | ROUTE
+Technology | Sorting Belts | 6 | 1200 | +%% sorting rate | 18 | SORT
+Technology | Drone Permits | 6 | 2400 | +% drone routes | 1 | DRONES
+Technology | Route Optimiser | 6 | 2000 | -%% crew travel time | 7 | OPTIMISE
+Technology | Robot Loaders | 6 | 2600 | +%% loading speed | 15 | LOADERS
+Technology | Self-Driving Vans | 6 | 4200 | +%% night throughput | 16 | AUTOVAN
+Technology | Weather Balloon | 6 | 800 | storms warn +% s earlier | 6 | WEATHER

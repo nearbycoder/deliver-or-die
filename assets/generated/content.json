@@ -1,0 +1,12 @@
+{
+ "packages": 150,
+ "transports": 52,
+ "customers": 107,
+ "upgrades": 312,
+ "achievements": 226,
+ "events": 52,
+ "moves": 48,
+ "scenarios": 576,
+ "components": 208,
+ "districts": 10
+}

@@ -1,0 +1,72 @@
+/// Procedural character animation: gait, parkour poses, IK for hands and feet.
+/// Every pose is a handful of targets in the character's frame, so any two can be blended.
+namespace dod
+
+pub const ZERO: V3 = V3 {}
+/// Orientation for a limb that hangs down -Y, pointing along `d`, with its front towards `f`.
+pub fn limb_q(d: V3, f: V3) -> Q { let y = d.neg(); let z = f.mad(y, 0.0 - f.dot(y)); if z.len2() < 0.0001 { q_between(v3(0.0, 1.0, 0.0), y) } else { q_look(z.unit(), y) } }
+/// Two-bone IK: where the elbow or knee goes.
+pub fn joint(s: V3, t: V3, a: f32, b: f32, pole: V3) -> V3 {
+    let d = t.sub(s); let l = clamp(d.len(), 0.05, a + b - 0.002); let n = d.unit(); let x = (a * a - b * b + l * l) / (2.0 * l); let h = fmax(0.0, a * a - x * x).sqrt(); let p = pole.mad(n, 0.0 - pole.dot(n))
+    s.mad(n, x).mad(if p.len2() < 0.0001 { v3(0.0, 0.0, -1.0) } else { p.unit() }, h)
+}
+pub fn reach_to(s: V3, t: V3, m: f32) -> V3 { let d = t.sub(s); let l = d.len(); if l > m { s.mad(d, m / l) } else { t } }
+pub fn blend(a: Pose, b: Pose, t: f32) -> Pose {
+    Pose { hip: a.hip.lerp(b.hip, t), hq: q_mix(a.hq, b.hq, t), chest: q_mix(a.chest, b.chest, t), head: q_mix(a.head, b.head, t), lh: a.lh.lerp(b.lh, t), rh: a.rh.lerp(b.rh, t), lf: a.lf.lerp(b.lf, t), rf: a.rf.lerp(b.rf, t), lq: q_mix(a.lq, b.lq, t), rq: q_mix(a.rq, b.rq, t), knee: a.knee.lerp(b.knee, t), elbow: a.elbow.lerp(b.elbow, t) }
+}
+priv fn foot(phase: f32, amp: f32, lift: f32, x: f32) -> V3 { let c = phase.cos(); let s = phase.sin(); v3(x, 0.02 + (if s > 0.0 { s * lift } else { 0.0 }), 0.0 - c * amp) }
+/// Walking to sprinting, by speed.
+pub fn stride(gait: f32, v: f32, lean: f32) -> Pose {
+    let f = gait * 1.6; let k = sat(v / 1.2); let r = sat((v - 2.0) / 6.0); let amp = (0.20 + 0.34 * r) * k; let up_ = (0.09 + 0.26 * r) * k; let bob = (f * 2.0).cos() * (0.018 + 0.03 * r) * k
+    let l = foot(f, amp, up_, -0.10 + 0.05 * r); let rr = foot(f + 3.14159, amp, up_, 0.10 - 0.05 * r); let sw = f.cos() * k; let aw = 0.22 + 0.16 * r; let ay = 0.86 + 0.20 * r
+    Pose {
+        hip: v3(0.0, 0.915 - 0.055 * r + bob, 0.0), hq: q_yaw(sw * 0.12).mul(q_pitch(-0.05 * r)).mul(q_roll(lean)), chest: q_pitch(-0.03 - 0.24 * r).mul(q_yaw(sw * -0.28)), head: q_pitch(0.18 * r).mul(q_yaw(sw * 0.16))
+        lh: v3(-0.29 + 0.05 * r, ay + sw * 0.10 * r, sw * aw - 0.06 * r), rh: v3(0.29 - 0.05 * r, ay - sw * 0.10 * r, sw * -1.0 * aw - 0.06 * r), lf: l, rf: rr
+        lq: q_pitch((if f.sin() > 0.0 { -0.7f32 * f.sin() } else { 0.0f32 }) * (0.4 + r) * k), rq: q_pitch((if f.sin() < 0.0 { 0.7f32 * f.sin() } else { 0.0f32 }) * (0.4 + r) * k), elbow: v3(0.0, -1.0, 0.5 + 0.6 * r)
+    }
+}
+pub fn idle(t: f32, s: u32) -> Pose { let b = (t * 1.7 + s.to_f32()).sin(); let g = (t * 0.6 + s.to_f32() * 1.7).sin(); Pose { hip: v3(0.012 * g, 0.915 + 0.006 * b, 0.0), hq: q_roll(0.02 * g), chest: q_pitch(0.012 * b), head: q_yaw(0.35 * g * g * sgn(g)), lh: v3(-0.27, 0.86 + 0.008 * b, -0.02), rh: v3(0.27, 0.86 + 0.008 * b, -0.02), lf: v3(-0.11, 0.0, 0.02), rf: v3(0.11, 0.0, -0.02), lq: q_yaw(0.2), rq: q_yaw(-0.2) } }
+
+/// The courier's pose from the state of the controller.
+pub fn hero_pose(w: World, v: V3) -> Pose {
+    let h = w.hero; let s = h.state; let t = h.t; let sp = h.v.flat().len(); let q = q_yaw(h.yaw).inv(); let tm = w.time
+    if s == H_SLIDE { return Pose { hip: v3(0.0, 0.34, 0.10), hq: q_pitch(0.95), chest: q_pitch(-0.35), head: q_pitch(-0.45), lh: v3(-0.42, 0.10, 0.50), rh: v3(0.34, 0.62, -0.10), lf: v3(-0.10, 0.10, -0.72), rf: v3(0.12, 0.05, -0.38), lq: q_pitch(0.9), rq: q_pitch(0.35), knee: v3(0.0, 1.0, -0.3) } }
+    if s == H_ROLL { let a = sat(t / 0.52) * -6.2832; let r = q_pitch(a); let c = v3(0.0, 0.42, 0.0); let hip = v3(0.0, -0.10, 0.14); return Pose { hip: c.add(r.rot(hip)), hq: r.mul(q_pitch(-0.9)), chest: q_pitch(-0.7), head: q_pitch(-0.5), lh: c.add(r.rot(v3(-0.2, 0.05, -0.34))), rh: c.add(r.rot(v3(0.2, 0.05, -0.34))), lf: c.add(r.rot(v3(-0.1, -0.38, -0.22))), rf: c.add(r.rot(v3(0.1, -0.38, -0.22))), lq: r, rq: r, knee: r.rot(v3(0.0, 0.4, -1.0)) } }
+    if s == H_PATH { let e = sat(t / h.dur); let k = (e * 3.14159).sin(); let g = q.rot(h.over.sub(h.p)); let hy = clamp(g.y + 0.05, -0.2, 1.7); return Pose { hip: v3(0.10 * k, 0.90 - 0.15 * k, 0.0), hq: q_roll(-0.45 * k).mul(q_pitch(-0.35 * k)), chest: q_pitch(-0.3 * k), head: q_pitch(0.3 * k), lh: v3(-0.24, mix(hy, 0.85, e), mix(-0.42, 0.18, e)), rh: v3(0.30, mix(hy, 0.95, e), mix(-0.42, 0.05, e)), lf: v3(0.18 * k - 0.1, 0.42 * k, -0.30 * k), rf: v3(0.42 * k + 0.1, 0.50 * k, 0.10 * k), lq: q_pitch(-0.4 * k), rq: q_pitch(-0.7 * k) } }
+    if s == H_WALL { let sd = h.side; let p = stride(h.gait, 8.0, 0.0); let r = q_roll(sd * 0.42); p.hip = r.rot(p.hip).add(v3(sd * -0.05, 0.05, 0.0)); p.hq = r.mul(p.hq); p.lf = r.rot(p.lf).add(v3(sd * 0.16, 0.22, 0.0)); p.rf = r.rot(p.rf).add(v3(sd * 0.16, 0.22, 0.0)); if sd > 0.0 { p.rh = v3(0.52, 1.35, -0.1) } else { p.lh = v3(-0.52, 1.35, -0.1) }; return p }
+    if s == H_UPWALL || s == H_CLIMB { let f = h.gait; let a = (f.sin() * 0.5 + 0.5) * 0.36; let b = 0.36 - a; let z: f32 = if s == H_CLIMB { -0.40 } else { -0.34 }; let base: f32 = if s == H_CLIMB { 1.42 } else { 1.55 }; return Pose { hip: v3((f.sin()) * 0.03, 0.92, -0.02), hq: q_pitch(-0.06), chest: q_pitch(-0.05).mul(q_roll(f.sin() * 0.07)), head: q_pitch(0.35), lh: v3(-0.20, base + a, z), rh: v3(0.20, base + b, z), lf: v3(-0.13, 0.04 + b * 1.05, z + 0.14), rf: v3(0.13, 0.04 + a * 1.05, z + 0.14), lq: q_pitch(0.25), rq: q_pitch(0.25), knee: v3(0.35, 0.2, -1.0), elbow: v3(0.0, -1.0, 0.8) } }
+    if s == H_HANG { let g = (tm * 2.4).sin() * 0.06 + (0.0 - t * 5.0).exp() * 0.3; return Pose { hip: v3(0.0, 0.98, 0.02 + g * 0.4), hq: q_pitch(g), chest: q_pitch(0.03), head: q_pitch(0.4), lh: v3(-0.21, 2.02, -0.36), rh: v3(0.21, 2.02, -0.36), lf: v3(-0.10, 0.16, 0.05 + g * 1.6), rf: v3(0.11, 0.05, 0.14 + g * 1.9), lq: q_pitch(-0.7), rq: q_pitch(-0.8), elbow: v3(0.3, -1.0, 0.2) } }
+    if s == H_SWING { let r = q.rot(h.rope.sub(h.p.add(v3(0.0, 1.35, 0.0))).unit()); let a = v3(0.0, 1.38, 0.0).mad(r, 0.50); let lv = q.rot(h.v).mul(0.028); let tilt = q_between(v3(0.0, 1.0, 0.0), r.lerp(v3(0.0, 1.0, 0.0), 0.45).unit()); let k = (tm * 5.0).sin() * 0.05; return Pose { hip: v3(0.0, 0.94, 0.0).add(tilt.rot(v3(0.0, 0.0, 0.0))), hq: tilt, chest: Q {}, head: q_pitch(0.15), lh: a.add(v3(-0.02, -0.12, 0.0)), rh: a, lf: v3(-0.10, 0.24 + k, 0.10).sub(lv), rf: v3(0.12, 0.08 - k, -0.10).sub(lv), lq: q_pitch(-0.7), rq: q_pitch(-0.5) } }
+    if s == H_GLIDE { let dive = h.v.y < -8.0; let k = (tm * 3.1).sin() * 0.05; let ln = q_roll(0.0 - h.lean); return Pose { hip: ln.rot(v3(0.0, 0.95, 0.12)), hq: ln.mul(q_pitch(if dive { -0.9 } else { -0.22 })), chest: q_pitch(0.12), head: q_pitch(if dive { 0.6 } else { 0.10 }), lh: v3(-0.05, 1.80, -0.12), rh: v3(0.05, 1.88, -0.12), lf: v3(-0.10, 0.20 + k, if dive { 0.7 } else { 0.38 }), rf: v3(0.10, 0.12 - k, if dive { 0.8 } else { 0.28 }), lq: q_pitch(-0.9), rq: q_pitch(-0.9), elbow: v3(0.6, -0.6, 0.2) } }
+    if s == H_SWIM { let f = h.gait * 1.4; let a = f.cos(); let b = f.sin(); let m = sat(sp / 1.5); let pit = mix(-0.25, -1.25, m); return Pose { hip: v3(0.0, 0.98 + 0.03 * b, 0.0), hq: q_pitch(pit), chest: q_pitch(0.12), head: q_pitch(0.55 * m), lh: v3(-0.30 - 0.16 * fabs(b), 1.25 + 0.2 * b * (1.0 - m), mix(-0.30, -0.70 - 0.3 * a, m)), rh: v3(0.30 + 0.16 * fabs(b), 1.25 - 0.2 * b * (1.0 - m), mix(-0.30, -0.70 - 0.3 * a, m)), lf: v3(-0.12, mix(0.12 + 0.1 * b, 0.95 + 0.14 * b, m), mix(0.0, 0.80, m)), rf: v3(0.12, mix(0.12 - 0.1 * b, 0.95 - 0.14 * b, m), mix(0.0, 0.80, m)), lq: q_pitch(-1.2 * m), rq: q_pitch(-1.2 * m), knee: v3(0.0, -0.4, -1.0) } }
+    if s == H_TUMBLE { let k = tm * 11.0; return Pose { hip: v3(0.0, 0.92, 0.0), hq: Q {}, chest: q_pitch(k.sin() * 0.25), head: q_roll((k * 0.7).sin() * 0.3), lh: v3(-0.42 + 0.1 * k.sin(), 1.40 + 0.32 * (k * 0.9).cos(), -0.2 + 0.2 * k.cos()), rh: v3(0.42 - 0.1 * k.cos(), 1.35 + 0.32 * (k * 1.1).sin(), -0.1 + 0.25 * (k * 0.8).sin()), lf: v3(-0.22, 0.18 + 0.12 * (k * 0.8).sin(), 0.25 * (k * 0.7).cos()), rf: v3(0.24, 0.16 + 0.12 * (k * 0.9).cos(), -0.25 * (k * 0.75).cos()), lq: Q {}, rq: Q {}, elbow: v3(0.8, -0.3, 0.4) } }
+    if s == H_RIDE { return ride_pose(w) }
+    if s == H_AIR {
+        let k = sat(h.v.y * 0.09 + 0.5); let fast = sat(sp / 7.0); let wob = (tm * 13.0).sin() * 0.05 * sat(0.0 - h.v.y * 0.08); let p = Pose { hip: v3(0.0, 0.94, 0.0), hq: q_pitch(-0.10 * fast), chest: q_pitch(-0.14 * k), head: q_pitch(0.12), lh: v3(-0.44, 1.18 + 0.30 * (1.0 - k) + wob, -0.16), rh: v3(0.44, 1.12 + 0.34 * (1.0 - k) - wob, 0.10), lf: v3(-0.09, 0.30 * k + 0.12, -0.30 * fast * k - 0.12), rf: v3(0.10, 0.10 + 0.12 * k, 0.32 * fast * k + 0.06), lq: q_pitch(0.1 - 0.3 * k), rq: q_pitch(-0.7 * k - 0.1), elbow: v3(0.5, -0.8, 0.5) }
+        if h.spin_v > 0.0 { let a = h.spin; let r = if h.spin_axis == 0 { q_pitch(0.0 - a) } else if h.spin_axis == 1 { q_pitch(a) } else if h.spin_axis == 2 { q_yaw(0.0 - a) } else { q_yaw(a) }; let c = v3(0.0, 0.95, 0.0); let tuck = if h.spin_axis < 2 { 1.0 } else { 0.35 }; p.hip = c.add(r.rot(v3(0.0, -0.06, 0.06 * tuck))); p.hq = r.mul(q_pitch(-0.7 * tuck)); p.chest = q_pitch(-0.45 * tuck); p.lf = c.add(r.rot(v3(-0.10, -0.48, -0.20 * tuck))); p.rf = c.add(r.rot(v3(0.10, -0.46, -0.16 * tuck))); p.lh = c.add(r.rot(v3(-0.24, -0.14, -0.36 * tuck))); p.rh = c.add(r.rot(v3(0.24, -0.14, -0.36 * tuck))); p.lq = r; p.rq = r; p.knee = r.rot(v3(0.0, 0.5, -1.0)) }
+        return p
+    }
+    // On the ground.
+    let _ = v; let st = stride(h.gait, sp, h.lean); let p = if sp < 0.15 { idle(tm, 3) } else { blend(idle(tm, 3), st, sat(sp / 1.1)) }
+    let k = h.squash; if k > 0.01 { p.hip.y = p.hip.y - k * 0.30; p.chest = q_pitch(k * -0.5).mul(p.chest) }
+    if h.stun > 0.0 { p.head = q_roll((tm * 9.0).sin() * 0.25); p.chest = q_pitch(-0.2) }
+    if h.wave > 0.0 && w.nhold == 0 { p.rh = v3(0.36 + (tm * 14.0).sin() * 0.10, 1.95, -0.05); p.lh = v3(-0.40, 1.80 + (tm * 14.0).cos() * 0.06, -0.05); p.hip.y = p.hip.y + fabs((tm * 8.0).sin()) * 0.05 }
+    p
+}
+priv fn ride_pose(w: World) -> Pose {
+    let r = w.ride; let k = r.kind; let tm = w.time; let st = r.steer; let c = r.crank
+    if k == K_BIKE { let a = c.cos() * 0.165; let b = c.sin() * 0.165; let up_ = sat(w.ride.thrust) * (if w.input.held & B_SPRINT != 0 { 1.0f32 } else { 0.0f32 }); let y0: f32 = 0.31 - 0.94; return Pose { hip: v3(st * -0.03, 0.10 + 0.10 * up_, 0.0 - 0.16 * up_), hq: q_pitch(-0.35), chest: q_pitch(-0.30), head: q_pitch(0.5), lh: v3(-0.26 - st * 0.02, 0.10, -0.56 + st * 0.10), rh: v3(0.26 - st * 0.02, 0.10, -0.56 - st * 0.10), lf: v3(-0.11, y0 + b, -0.19 - a), rf: v3(0.11, y0 - b, -0.19 + a), lq: q_pitch(-0.15), rq: q_pitch(-0.15), knee: v3(0.0, 0.5, -1.0), elbow: v3(0.35, -1.0, 0.2) } }
+    if k == K_MOTO { return Pose { hip: v3(0.0, 0.10, 0.0), hq: q_pitch(-0.22), chest: q_pitch(-0.18), head: q_pitch(0.36), lh: v3(-0.30, 0.24, -0.56 + st * 0.10), rh: v3(0.30, 0.24, -0.56 - st * 0.10), lf: v3(-0.17, -0.44, -0.30), rf: v3(0.17, -0.44, -0.30), lq: Q {}, rq: Q {}, knee: v3(0.0, 0.5, -1.0), elbow: v3(0.45, -1.0, 0.2) } }
+    if k == K_BOARD || k == K_HOVER || k == K_SKATES || k == K_SCOOTER || k == K_BOT {
+        let push_ = if k == K_BOARD || k == K_SCOOTER { sat(r.thrust) * sat(1.0 - fabs(r.fwd) / 9.0) } else { 0.0 }; let f = tm * 6.0; let low = 0.10 + 0.05 * sat(fabs(r.fwd) / 10.0) + 0.12 * sat(r.air * 4.0)
+        if k == K_SCOOTER { return Pose { hip: v3(0.0, 0.86 - low * 0.4, 0.05), hq: q_pitch(-0.15), chest: q_pitch(-0.12), head: q_pitch(0.2), lh: v3(-0.20, 0.80, -0.46 + st * 0.05), rh: v3(0.20, 0.80, -0.46 - st * 0.05), lf: v3(-0.03, 0.02, -0.05), rf: v3(0.12 * push_ + 0.02, mix(0.02, -0.12 + 0.12 * sat(f.sin()), push_), mix(0.22, 0.12 - 0.36 * f.cos(), push_)), lq: Q {}, rq: q_pitch(-0.3 * push_), elbow: v3(0.4, -1.0, 0.3) } }
+        if k == K_SKATES { let g = w.hero.gait * 0.9; let m = sat(r.thrust); let a = g.sin() * m; return Pose { hip: v3(a * 0.10, 0.80, 0.05), hq: q_pitch(-0.35).mul(q_yaw(a * 0.25)), chest: q_pitch(-0.30), head: q_pitch(0.55), lh: v3(-0.36, 0.88 + 0.1 * a, -0.30 * a), rh: v3(0.36, 0.88 - 0.1 * a, 0.30 * a), lf: v3(-0.14 - 0.24 * sat(a), 0.03 + 0.05 * sat(a), 0.34 * sat(a)), rf: v3(0.14 + 0.24 * sat(0.0 - a), 0.03 + 0.05 * sat(0.0 - a), 0.34 * sat(0.0 - a)), lq: q_yaw(0.35), rq: q_yaw(-0.35) } }
+        let side = q_yaw(-1.15); let tw = q_yaw(0.75); let fl = v3(0.03, 0.02, -0.20); let fr = v3(0.0, 0.02, 0.22); if push_ > 0.05 { fr = v3(0.20, mix(0.02, -0.10 + 0.14 * sat(f.sin()), push_), 0.10 - 0.36 * f.cos() * push_) }
+        return Pose { hip: v3(0.05 - st * 0.08, 0.84 - low, 0.02), hq: side.mul(q_roll(st * 0.25)), chest: q_pitch(-0.12).mul(tw.inv().mul(tw)).mul(q_yaw(0.35)), head: q_yaw(0.80), lh: v3(-0.12, 1.06, -0.46), rh: v3(0.10, 1.02 + st * 0.1, 0.46), lf: fl, rf: fr, lq: side, rq: if push_ > 0.05 { Q {} } else { side }, knee: v3(0.9, 0.1, -0.5), elbow: v3(0.0, -1.0, 0.0) }
+    }
+    if k == K_CART { let p = stride(w.hero.gait, fabs(r.fwd), 0.0); let y: f32 = if w.ride.deck.y < 0.44 { 0.92 } else { 1.02 }; p.lh = v3(-0.22, y, -0.44); p.rh = v3(0.22, y, -0.44); p.chest = q_pitch(-0.20 - 0.15 * sat(r.thrust)); p.head = q_pitch(0.22); return p }
+    if k == K_DRONE || k == K_GLIDER { let g = (tm * 2.6).sin() * 0.07; return Pose { hip: v3(0.0, 0.98, 0.03), hq: q_pitch(-0.12 + g), chest: q_pitch(0.05), head: q_pitch(0.12), lh: v3(if k == K_DRONE { -0.30 } else { -0.05 }, 1.88, -0.03), rh: v3(if k == K_DRONE { 0.30 } else { 0.05 }, 1.88, -0.03), lf: v3(-0.10, 0.14, 0.16 + g), rf: v3(0.10, 0.08, 0.26 - g), lq: q_pitch(-0.8), rq: q_pitch(-0.8), elbow: v3(0.6, -0.4, 0.2) } }
+    if k == K_JET { let g = (tm * 3.0).sin() * 0.04; return Pose { hip: v3(0.0, 0.92, 0.02), hq: q_pitch(-0.10), chest: q_pitch(-0.03), head: q_pitch(0.12), lh: v3(-0.36, 0.92, -0.26), rh: v3(0.36, 0.92, -0.26), lf: v3(-0.12, 0.14 + g, 0.16), rf: v3(0.12, 0.08 - g, 0.28), lq: q_pitch(-0.7), rq: q_pitch(-0.8) } }
+    // Seated: cars, boats, planes and whatever the workshop produced.
+    Pose { hip: v3(0.0, 0.06, 0.02), hq: q_pitch(0.12), chest: q_pitch(-0.06), head: q_pitch(-0.02).mul(q_yaw(st * 0.4)), lh: v3(-0.17 - st * 0.04, 0.34 + st * 0.08, -0.40), rh: v3(0.17 - st * 0.04, 0.34 - st * 0.08, -0.40), lf: v3(-0.13, -0.32, -0.60), rf: v3(0.13, -0.32, -0.60), lq: q_pitch(0.35), rq: q_pitch(0.35), knee: v3(0.0, 1.0, -0.5), elbow: v3(0.5, -1.0, 0.1) }
+}

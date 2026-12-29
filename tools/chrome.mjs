@@ -1,0 +1,3 @@
+import fs from 'node:fs';
+/** Launch options for a Chrome that can draw WebGPU without a window. Its sockets need a short path, hence the runtime directory. */
+export const chrome = () => ({ executablePath: process.env.CHROME ?? ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(f => fs.existsSync(f)), headless: true, env: { ...process.env, TMPDIR: process.env.XDG_RUNTIME_DIR ?? '/tmp' }, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', ...(process.env.SOFT ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] : ['--enable-features=Vulkan', '--use-angle=vulkan'])] });

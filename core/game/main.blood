@@ -1,0 +1,171 @@
+/// The game loop and everything the host page may call. All exports are `dd_*`.
+namespace dod
+
+pub const DT: f32 = 0.016666667
+
+priv fn bits(mut w: World, dt: f32) {
+    let wd = w.sky.wind
+    for i in 0..FX {
+        let b = w.bits[i]; if b.life <= 0.0 { continue }
+        let g: f32 = if b.kind == 0 { 0.6 } else if b.kind == 1 { -15.0 } else if b.kind == 2 { -7.0 } else if b.kind == 3 { 0.5 } else if b.kind == 4 { -12.0 } else if b.kind == 5 { 1.0 } else if b.kind == 6 { -5.0 } else { 0.5 }; let k: f32 = if b.kind == 0 || b.kind == 3 || b.kind == 5 { 2.0 } else if b.kind == 2 { 1.4 } else { 0.2 }
+        let v = b.v.mul(1.0 / (1.0 + k * dt)).add(v3(0.0, g * dt, 0.0)); if b.kind == 3 || b.kind == 0 || b.kind == 7 { v = v.mad(wd, dt * 0.12) }; let p = b.p.mad(v, dt); if b.kind == 2 || b.kind == 6 || b.kind == 4 { let y = ground(p.x, p.z) + 0.04; if p.y < y && b.p.y > y - 0.8 { p.y = y; v = v3(v.x * 0.5, fabs(v.y) * 0.3, v.z * 0.5) } }
+        w.bits[i].v = v; w.bits[i].p = p; w.bits[i].life = b.life - dt
+    }
+}
+priv fn keep_prev(mut w: World) {
+    for i in 0..PARCELS { if w.parcels[i].state != P_FREE { let b = w.phys.bodies[body_of(i)]; w.parcels[i].pp = b.origin(); w.parcels[i].pq = b.q } }
+    for i in 0..LOOSE_MAX { let b = w.phys.bodies[i + LOOSE_BODY]; if b.live != 0 { w.lpp[i] = b.origin(); w.lpq[i] = b.q } }
+    w.bpp = w.phys.bodies[HERO_BODY].p; w.bpq = w.phys.bodies[HERO_BODY].q
+}
+priv fn tray(mut w: World, dt: f32) {
+    let h = w.hero.p; let gx = (w.time * 0.9).sin() * 0.05 + noise1(w.time * 0.55, 3) * 0.16; let gz = noise1(w.time * 0.45, 8) * 0.10
+    let want = h.add(v3(clamp(w.input.mx * 0.5 + gx, -0.6, 0.6), 1.82 + w.hero.squash * -0.1, -0.05 + clamp(w.input.my * -0.3 + gz, -0.35, 0.35))); let a = want.sub(w.tray).mul(90.0).sub(w.tray_v.mul(17.0)); let v = w.tray_v.mad(a, dt); let p = w.tray.mad(v, dt); let q = q_roll(clamp((h.x - p.x) * 0.30 - v.x * 0.03 - gx * 0.5, -0.3, 0.3)).mul(q_pitch(clamp((p.z - h.z) * 0.25 + gz * 0.4, -0.25, 0.25))); w.tray_v = v; w.tray = p; w.tray_q = q
+    if w.phys.nkin < KINS { w.phys.kins[w.phys.nkin] = Solid { c: p, h: v3(0.75, 0.03, 0.5), m: q.m3(), vel: v }; w.phys.nkin = w.phys.nkin + 1 }
+    let up_: u32 = 0; for i in 0..PARCELS { if w.parcels[i].state == P_LOOSE && w.phys.bodies[body_of(i)].p.y > p.y - 0.1 { up_ = up_ + 1 } }; if up_ > 0 { w.tray_t = w.tray_t + dt }; w.near = up_
+}
+/// One fixed 60 Hz step of the whole world.
+pub fn tick(mut w: World) {
+    let dt = DT; w.tick = w.tick + 1; w.time = w.time + dt; w.prog.played = w.prog.played + dt.to_f64(); let inp = w.input; let cp = inp.pitch.cos(); w.cam.look = v3(0.0 - inp.yaw.sin() * cp, inp.pitch.sin(), 0.0 - inp.yaw.cos() * cp)
+    keep_prev(mut w); w.ride.pp = w.phys.bodies[RIDE_BODY].p; w.ride.pq = w.phys.bodies[RIDE_BODY].q
+    if w.input.free != 0 { w.input.mx = 0.0; w.input.my = 0.0; w.input.held = 0; w.input.press = 0 }
+    step_sky(mut w, dt); step_cars(mut w, dt); movers(mut w, dt); step_peds(mut w, dt)
+    if w.scene == 1 { w.hero.pp = w.hero.p; tray(mut w, dt); step_bodies(mut w.phys, dt); step_parcels(mut w, dt); bits(mut w, dt); w.input.press = 0; return }
+    step_loose(mut w); step_jobs(mut w, dt)
+    if w.input.press & B_USE != 0 { if w.ride.on != 0 { dismount(mut w) } else { mount(mut w) } }
+    let wish = dir(inp.yaw).mul(w.input.my).add(right_of(inp.yaw).mul(w.input.mx)).cap(1.0); ladder_check(mut w, wish)
+    step_hero(mut w, dt)
+    // Nobody gets to live under the pavement, however they were squeezed there.
+    if w.ride.on == 0 && w.hero.p.z < QUAY - 0.5 { let g = ground(w.hero.p.x, w.hero.p.z); if w.hero.p.y < g - 0.35 { w.hero.p.y = g; w.hero.v.y = fmax(0.0, w.hero.v.y) } }
+    handle(mut w, dt); carry(mut w); step_ride(mut w, dt); step_bodies(mut w.phys, dt); ride_hits(mut w); step_parcels(mut w, dt)
+    if w.ride.live != 0 { let p = w.phys.bodies[RIDE_BODY].p; if p.y < -11.0 || p.x < -380.0 || p.x > EAST + 380.0 || p.z < -380.0 || p.z > QUAY + 420.0 || p.y > 300.0 { let on = w.ride.on; if on != 0 { rescue(mut w) }; w.ride.live = 0; w.phys.bodies[RIDE_BODY].live = 0; for i in 0..PARCELS { if w.parcels[i].state == P_LOADED { lost(mut w, i) } } } }
+    let p = w.hero.p; if w.ride.on == 0 && (p.x < -300.0 || p.x > EAST + 300.0 || p.z < -300.0 || p.z > QUAY + 360.0) { rescue(mut w) }
+    bits(mut w, dt); step_biz(mut w, dt); check_feats(mut w); w.drama = fmax(0.0, w.drama - dt * 0.8); w.cam.shake = fmax(0.0, w.cam.shake - dt * 2.4); w.input.press = 0
+}
+/// Chase camera: patient behind walls, quick with speed, honest about aim.
+priv fn camera(mut w: World, al: f32, dt: f32) {
+    if w.cam.mode == 2 { let d = w.cam.at.sub(w.cam.eye).unit(); w.cam.look = d; return }
+    let inp = w.input; let cp = inp.pitch.cos(); let look = v3(0.0 - inp.yaw.sin() * cp, inp.pitch.sin(), 0.0 - inp.yaw.cos() * cp); w.cam.look = look
+    if inp.free != 0 { let e = w.cam.eye.mad(look, inp.my * dt * 9.0).mad(right_of(inp.yaw), inp.mx * dt * 9.0).add(v3(0.0, (if inp.held & B_JUMP != 0 { 6.0f32 } else if inp.held & B_CROUCH != 0 { -6.0f32 } else { 0.0f32 }) * dt, 0.0)); let g = ground(e.x, e.z) + 0.3; if e.z < QUAY { e.y = fmax(e.y, g) }; w.cam.eye = e; w.cam.at = e.add(look); return }
+    let h = w.hero; let on = w.ride.on != 0; let hp = h.pp.lerp(h.p, al); if h.state == H_TUMBLE { hp = w.bpp.lerp(w.phys.bodies[HERO_BODY].p, al).sub(v3(0.0, 0.8, 0.0)) }; let sp = if on { w.phys.bodies[RIDE_BODY].v.len() } else { h.v.len() }
+    let big = if on { fmax(1.0, w.ride.base * 1.25) } else { 0.0 }; let hang = on && (w.ride.kind == K_DRONE || w.ride.kind == K_GLIDER)
+    let want = (if on { 3.6f32 + big } else { 4.3f32 }) + sp * 0.06 + w.hero.bulk * 1.3 + (if h.state == H_GLIDE || h.state == H_SWING { 1.5f32 } else { 0.0f32 }); want = want * (if inp.zoom > 0.05 { inp.zoom } else { 1.0 }) * (if inp.held & B_AIM != 0 && !on { 0.62f32 } else { 1.0f32 })
+    let tall = if on { if hang { 1.2 } else { 0.9 + big * 0.22 } } else { 1.45 }; let sh = if on { 0.0 } else if inp.held & B_AIM != 0 { 0.65 } else { 0.30 }; let tgt = hp.add(v3(0.0, tall, 0.0)); let l = w.cam.lag; if l.dist(tgt) > 12.0 { l = tgt }; let ry: f32 = if h.state == H_GROUND { 11.0 } else { 20.0 }; l = v3(tgt.x, ease(l.y, tgt.y, ry, dt), tgt.z); w.cam.lag = l
+    let piv = l.mad(right_of(inp.yaw), sh); let side = ray(w.phys, l, right_of(inp.yaw), sh + 0.25, RAY_NO_GROUND, 0); if side.kind != HIT_NONE && side.tag & TAG_THIN == 0 { piv = l.mad(right_of(inp.yaw), fmax(0.0, side.t - 0.25)) }
+    let back = look.neg(); let far = want; let hit = ray(w.phys, piv, back, want + 0.3, 0, 0); if hit.kind != HIT_NONE && hit.tag & TAG_THIN == 0 && hit.kind != HIT_KIN { far = fmax(0.35, hit.t - 0.28) }
+    w.cam.dist = if far < w.cam.dist { ease(w.cam.dist, far, 26.0, dt) } else { ease(w.cam.dist, far, 3.4, dt) }; if w.cam.dist > far + 0.2 && far < want - 0.1 { w.cam.dist = far + 0.2 }
+    let e = piv.mad(back, w.cam.dist); let g = ground(e.x, e.z) + 0.25; if e.z < QUAY && e.y < g && e.y > g - 6.0 { e.y = g }; let s = w.cam.shake * w.cam.shake * 0.22 * w.shake; let t = w.time * 47.0; e = e.add(v3(noise1(t, 1) * s, noise1(t, 2) * s, noise1(t, 3) * s)); w.cam.eye = e; w.cam.at = e.add(look)
+    let boost_ = sat((sp - 7.0) / 22.0); w.cam.fov = ease(w.cam.fov, 1.02 + 0.30 * boost_ - (if inp.held & B_AIM != 0 && !on { 0.16f32 } else { 0.0f32 }), 5.0, dt); w.cam.roll = ease(w.cam.roll, if h.state == H_WALL { h.side * -0.10 } else if on { w.ride.steer * sat(sp / 20.0) * 0.05 } else { 0.0 }, 6.0, dt)
+}
+priv fn hud(mut w: World) {
+    let h = w.hero; let c = w.cam; let s = w.sky
+    let v: [f32; 64] = [
+        c.eye.x, c.eye.y, c.eye.z, c.at.x, c.at.y, c.at.z, c.fov, c.roll, s.hour, s.rain, s.fog, s.cloud, s.wet, s.bolt, s.power, s.wind.x
+        s.wind.y, s.wind.z, w.time, h.stam / (100.0 * boost(w, U_STAMINA)), (if w.ride.on != 0 { fabs(w.ride.fwd) } else { h.v.flat().len() }), h.state.to_f32(), h.combo, h.chain.to_f32(), h.combo_t, w.aim, w.nhold.to_f32(), h.load, w.target.to_f32(), w.ride.on.to_f32(), w.ride.id.to_f32(), w.ride.live.to_f32()
+        if ride_reach(w) { 1.0 } else { 0.0 }, if can_hand(w) { 1.0 } else { 0.0 }, w.ride.fuel, w.jobs.focus.to_f32(), w.jobs.mode.to_f32(), w.jobs.mode_t, w.jobs.mode_score, w.jobs.mode_goal.to_f32(), w.prog.level.to_f32(), sat((w.prog.xp.to_f32() - xp_for(w.prog.level)) / fmax(1.0, xp_for(w.prog.level + 1) - xp_for(w.prog.level))), s.event.to_f32(), s.ev_warn, s.ev_t, district_at(h.p).to_f32(), h.p.x, h.p.y
+        h.p.z, h.yaw, if w.back != 0 { 1.0 } else { 0.0 }, h.air, w.drama, if deck_near(w) { 1.0 } else { 0.0 }, w.ride.cool, w.prog.tutorial.to_f32(), w.ride.thrust, w.ride.skid, w.ride.kind.to_f32(), w.phys.gravity, w.tray_t, w.near.to_f32(), w.scene.to_f32(), w.biz.rate
+    ]
+    for i in 0..64u64 { w.hud[i] = v[i] }
+    // How shaded the scene in front of the camera is, so the lens can open up in a narrow street.
+    let a = (s.hour - 6.2) / 13.6 * 3.1415927; let sun = v3(a.cos() * 0.86, fmax(a.sin(), 0.07), 0.42).unit(); let dark: f32 = 0.0; let f = c.look.flat().unit()
+    for k in 0..4u32 { let o = if k == 0 { c.eye } else { h.p.add(v3(0.0, 1.7, 0.0)).mad(f, 7.0 * (k - 1).to_f32()) }; if ray(w.phys, o, sun, 140.0, RAY_NO_GROUND, 0).kind != HIT_NONE { dark = dark + 0.25 } }
+    w.hud[100] = dark
+    for ji in 0..ACTIVE { let j = w.jobs.act[ji]; let o = 64 + ji * 12; let g = job_goal(w, ji); let worst: f32 = 1.0; let any = false; let t: f32 = 1.0; let fl: f32 = 1.0; for i in 0..PARCELS { let p = w.parcels[i]; if p.state != P_FREE && p.state != P_GONE && p.job == ji.to_u32() { worst = fmin(worst, p.cond); t = fmin(t, p.temp); fl = fmin(fl, p.fill); any = true } }
+        w.hud[o] = j.live.to_f32(); w.hud[o + 1] = j.picked.to_f32(); w.hud[o + 2] = j.clock; w.hud[o + 3] = j.limit; w.hud[o + 4] = g.x; w.hud[o + 5] = g.y; w.hud[o + 6] = g.z; w.hud[o + 7] = j.done.to_f32(); w.hud[o + 8] = j.count.to_f32(); w.hud[o + 9] = if any { worst } else { 1.0 }; w.hud[o + 10] = t; w.hud[o + 11] = fl }
+}
+
+priv fn say(mut w: World, v: f64) { if w.ntape.to_u64() < TAPE { w.tape[w.ntape.to_u64()] = v; w.ntape = w.ntape + 1 } }
+priv fn sayf(mut w: World, v: f32) { say(mut w, v.to_f64()) }
+priv fn sayu(mut w: World, v: u32) { say(mut w, v.to_f64()) }
+priv fn job_out(mut w: World, j: Job) {
+    let a = w.city.stops[j.from.to_u64()]; let b = w.city.stops[j.to[0].to_u64()]
+    for v in [j.live, j.scene, j.twist, j.pack, j.count, j.client, j.from, j.to[0], j.drops, a.zone, b.zone, b.kind, j.picked, j.done, j.mode, j.level] { sayu(mut w, v) }
+    for v in [j.pay, j.limit, j.dist, j.heat, j.clock, a.p.x, a.p.y, a.p.z, b.p.x, b.p.y, b.p.z, j.style] { sayf(mut w, v) }
+}
+/// Fill the tape with one table of live state for menus. The host decides how to show it.
+priv fn tell(mut w: World, what: u32) {
+    w.ntape = 0
+    if what == 1 { for i in 0..OFFERS { let j = w.jobs.offers[i]; job_out(mut w, j) } }
+    else if what == 2 { for i in 0..ACTIVE { let j = w.jobs.act[i]; job_out(mut w, j) } }
+    else if what == 3 { let n = w.jobs.nresult; sayu(mut w, n); for i in 0..24u64 { let o = w.jobs.results[i]; for v in [o.client, o.pack, o.scene, o.twist, o.stars, o.line, o.kind, o.flags, o.level] { sayu(mut w, v) }; for v in [o.pay, o.tip, o.style, o.cond, o.temp, o.fill, o.time, o.limit, o.at] { sayf(mut w, v) } } }
+    else if what == 4 {
+        let c = w.prog.cash; say(mut w, c); let x = w.prog.xp; say(mut w, x); let pl = w.prog.played; say(mut w, pl); let l = w.prog.level; sayf(mut w, xp_for(l)); sayf(mut w, xp_for(l + 1))
+        for v in [w.prog.level, w.prog.gems, w.prog.prestige, w.prog.tutorial, w.prog.plan, w.prog.shirt, w.prog.trim, w.prog.hat, w.prog.hair, w.prog.skin, w.prog.look, w.prog.livery, w.prog.hue, w.prog.last_ride, w.prog.daily] { sayu(mut w, v) }
+        for i in 0..8u64 { let v = w.prog.rep[i]; sayf(mut w, v) }; for i in 0..16u64 { let v = w.prog.best[i]; sayf(mut w, v) }; for i in 0..64u64 { let v = w.prog.up[i]; sayu(mut w, v) }; for i in 0..64u64 { let v = w.prog.own[i]; sayu(mut w, v) }; for i in 0..32u64 { let v = w.prog.parts[i]; sayu(mut w, v) }; for i in 0..256u64 { let v = w.prog.parts_own[i]; sayu(mut w, v) }; for i in 0..64u64 { let v = w.prog.stat[i]; say(mut w, v) }; for i in 0..256u64 { let v = w.prog.feat[i]; sayu(mut w, v) }
+        for i in 0..64u64 { let v = if i < UPGRADES.to_u64() { up_cost(i, w.prog.up[i]) } else { 0.0 }; sayf(mut w, v) }
+    }
+    else if what == 5 {
+        rates(mut w); for v in [w.biz.rate, w.biz.cash_rate, w.biz.hurt, w.biz.happy, w.biz.busy, w.biz.lead, hire_cost(w), slots(w).to_f32()] { sayf(mut w, v) }; for v in [w.biz.total, w.biz.income, w.biz.broken, w.biz.away, w.biz.away_n] { say(mut w, v) }
+        for i in 0..CREWS { let c = w.biz.crew[i]; sayu(mut w, c.live); sayu(mut w, c.face); sayu(mut w, c.skill); sayf(mut w, c.grade); sayu(mut w, c.zone); say(mut w, c.done); sayu(mut w, c.ride) }
+        for i in 0..10u64 { let v = w.biz.hub[i]; sayu(mut w, v); let k = hub_cost(v); sayf(mut w, k) }; for i in 0..8u64 { let v = w.biz.gear[i]; sayu(mut w, v); let k = gear_cost(i, v); sayf(mut w, k) }; for i in 0..10u64 { let v = w.biz.priority[i]; sayf(mut w, v) }; for i in 0..60u64 { let v = w.biz.share[i]; sayf(mut w, v) }; for i in 0..60u64 { let v = w.biz.hist[i]; sayf(mut w, v) }
+    }
+    else if what == 6 { for i in 0..CARS { let c = w.cars[i]; if c.live != 0 { sayf(mut w, c.p.x); sayf(mut w, c.p.z); sayu(mut w, c.mesh) } } }
+    else if what == 7 { let n = umin(w.city.nstop.to_u32(), 599); for i in 0..n.to_u64() { let s = w.city.stops[i]; sayf(mut w, s.p.x); sayf(mut w, s.p.y); sayf(mut w, s.p.z); sayu(mut w, s.kind); sayu(mut w, s.zone) } }
+    else if what == 8 { for i in 0..208u64 { sayf(mut w, part_cost(i)) } }
+    else if what == 9 { for i in 0..CLIENTS.to_u64() { let c = w.prog.clients[i]; sayu(mut w, c.count); sayf(mut w, c.mood); sayu(mut w, c.last) } }
+    else if what == 11 { for i in 0..PARCELS { let p = w.parcels[i]; if p.state == P_FREE || p.state == P_GONE { continue }; sayu(mut w, i.to_u32()); sayu(mut w, p.pack); sayu(mut w, p.state); sayu(mut w, p.job); sayu(mut w, p.drop); for v in [p.cond, p.temp, p.fill, p.wet, p.kg] { sayf(mut w, v) }; let b = w.phys.bodies[body_of(i)]; for v in [b.p.x, b.p.y, b.p.z, b.hit, b.m.b.y] { sayf(mut w, v) } } }
+    else if what == 12 { for v in [w.ride.speed, w.ride.accel, w.ride.grip, w.ride.kg, w.ride.cap, w.ride.stab, w.ride.load, w.ride.contact, w.ride.fwd] { sayf(mut w, v) }; for k in 0..6u64 { sayf(mut w, part_sum(w, k)) }; let b = w.phys.bodies[RIDE_BODY]; for v in [b.p.x, b.p.y, b.p.z, b.m.b.y, b.v.len(), b.hit] { sayf(mut w, v) } }
+    else if what == 13 { for v in [w.city.ninst, w.city.nstop, w.city.nloose, w.city.nlift, w.phys.nsolid] { say(mut w, v.to_f64()) }; for v in [w.city.hq.x, w.city.hq.y, w.city.hq.z] { sayf(mut w, v) }; let m = w.phys.nmani; say(mut w, m.to_f64()); let a: u32 = 0; for i in 0..BODIES { if w.phys.bodies[i].live != 0 && w.phys.bodies[i].asleep == 0 { a = a + 1 } }; sayu(mut w, a) }
+}
+
+@export("dd_size") pub fn dd_size() -> u32 { std.mem.size_of<World>().to_u32() }
+@export("dd_init") pub fn dd_init(mut w: World, seed: u32, scene: u32) {
+    w.seed = seed; w.scene = scene; w.phys.gravity = GRAV; w.phys.slick = 1.0; build_city(mut w.city, mut w.phys, seed); bin_solids(mut w.phys); fresh(mut w)
+}
+/// A brand new career: a bicycle, a backpack and no illusions.
+priv fn fresh(mut w: World) {
+    w.shake = 1.0; w.sky.hour = 9.2; w.sky.power = 1.0; w.sky.kind = 0; w.sky.next = 200.0; w.sky.ev_next = 60.0; w.sky.cloud = 0.15
+    w.prog.cash = 12.0; w.prog.level = 1; w.prog.own[0] = 1; w.prog.up[U_GLIDE.to_u64()] = 1; w.prog.shirt = hex(16740352); w.prog.trim = hex(16117737); w.prog.hat = 1; w.prog.skin = 1; w.prog.hue = 1; for i in 0..4u64 { for s in 0..8u64 { w.prog.parts[i * 8 + s] = if s == 1 { 0 } else { 0 } } }; for s in 0..8u64 { w.prog.parts_own[s * 26] = 1 }
+    for z in 0..10u64 { w.biz.priority[z] = 0.5; for k in 0..6u64 { w.biz.share[z * 6 + k] = if k == 0 { 2.0 } else { 19.6 } } }
+    w.hero = Hero { p: w.city.hq.add(v3(1.0, 0.2, 4.0)), safe: w.city.hq.add(v3(1.0, 0.1, 4.0)), yaw: -0.19 }; w.hero.pp = w.hero.p; w.cam.dist = 4.3; w.cam.fov = 1.02; w.cam.lag = w.hero.p; w.cam.eye = w.hero.p.add(v3(0.0, 2.0, 4.0)); w.jobs.seed = w.seed * 31 % 1000003 + 5; refresh_offers(mut w, true)
+    let j = starter(w); w.jobs.offers[0] = j; summon(mut w, 0, w.city.hq.add(v3(4.4, 0.1, -0.3)), -0.9); w.nsound = 0; for i in 0..FX { w.bits[i].life = 0.0 }
+}
+/// The first contract is always a gentle one: a pizza, round the corner.
+priv fn starter(w: World) -> Job {
+    let to: u32 = 0; let bd: f32 = 1000000.0; let hq = w.city.hq; for i in 0..w.city.nstop { let s = w.city.stops[i]; if s.kind == S_SHOP || s.kind == S_DOOR { let e = fabs(s.p.gap(hq) - 105.0); if e < bd { bd = e; to = i.to_u32() } } }
+    let from: u32 = 0; let fd: f32 = 1000000.0; for i in 0..w.city.nstop { let s = w.city.stops[i]; if s.p.y < 1.0 { let e = s.p.gap(hq); if e < fd { fd = e; from = i.to_u32() } } }
+    let j = Job { live: 1, scene: 0, pack: 12, client: 1, from: from, level: 1, heat: 9000.0 }; j.to[0] = to; price(w, mut j); j.pay = fmax(j.pay, 22.0); j.limit = j.limit * 1.6; j
+}
+@export("dd_step") pub fn dd_step(mut w: World) { tick(mut w) }
+@export("dd_draw") pub fn dd_draw(mut w: World, alpha: f32, dt: f32) { let al = sat(alpha); camera(mut w, al, dt); draw(mut w, al, dt); hud(mut w) }
+@export("dd_tell") pub fn dd_tell(mut w: World, what: u32) -> u32 { tell(mut w, what); w.ntape }
+@export("dd_deed") pub fn dd_deed(mut w: World, act: u32, a: u32, b: u32) -> u32 { deed(mut w, act, a, b) }
+@export("dd_save") pub fn dd_save(mut w: World) -> u32 { save(mut w).to_u32() }
+@export("dd_load") pub fn dd_load(mut w: World, n: u32) -> u32 { restore(mut w, n.to_u64()) }
+@export("dd_away") pub fn dd_away(mut w: World, secs: f32) { away(mut w, secs) }
+@export("dd_statics") pub fn dd_statics(w: World) -> u32 { w.city.ninst.to_u32() }
+@export("dd_ground") pub fn dd_ground(mut out: [f32]) { let i: u64 = 0; for z in 0..GZ { let zz = grid_line(z, ROWS); for x in 0..GX { let xx = grid_line(x, COLS); if i + 2 < out.len() { out[i] = xx; out[i + 1] = ground(xx, zz); out[i + 2] = zz }; i = i + 3 } } }
+@export("dd_camera") pub fn dd_camera(mut w: World, mode: u32, ex: f32, ey: f32, ez: f32, ax: f32, ay: f32, az: f32, fov: f32) { w.cam.mode = mode; if mode == 2 { w.cam.eye = v3(ex, ey, ez); w.cam.at = v3(ax, ay, az); w.cam.fov = fov; w.cam.roll = 0.0 } }
+@export("dd_event") pub fn dd_event(mut w: World, id: u32) { if id < EVENTS { start_event(mut w, id) } }
+@export("dd_tune") pub fn dd_tune(mut w: World, assist: f32, calm: u32, shake: f32) { w.assist = sat(assist); w.calm = calm; w.shake = clamp(shake, 0.0, 2.0) }
+/// Player-written contract: everything the editor offers, checked here rather than trusted.
+@export("dd_custom") pub fn dd_custom(mut w: World, scene: u32, twist: u32, pack: u32, client: u32, count: u32, drops: u32, zone: u32, seed: u32) -> u32 {
+    if scene >= SCENES || twist >= TWISTS || pack >= PACKS || client >= CLIENTS { return 0 }
+    for i in 0..ACTIVE { if w.jobs.act[i].live != 0 { abandon(mut w, i) } }
+    let s = seed; let lv = w.prog.level; let near = w.hero.p; let j = make_job(w, mut s, umax(lv, 6), MODE_CUSTOM, near); j.scene = scene; j.twist = twist; j.pack = pack; j.client = client; j.drops = umin(umax(drops, 1), 6); j.count = umin(umax(umax(count, 1), j.drops), 8)
+    for k in 0..j.drops.to_u64() { let best_s: f32 = 1000000.0; for i in 0..w.city.nstop { let q = w.city.stops[i]; if (1 << q.kind) & SCENE_STOPS[scene.to_u64()] == 0 || (zone < 10 && q.zone != zone) { continue }; let e = rnd(seed + k.to_u32() * 977, i.to_u32() + 5) * 900.0 + (if zone < 10 { 0.0f32 } else { q.p.gap(near) }); if e < best_s { best_s = e; j.to[k] = i.to_u32() } } }
+    price(w, mut j); w.jobs.mode = MODE_CUSTOM; if accept(mut w, j) { 1 } else { 0 }
+}
+/// Homepage balancing act: a tray, a courier and `n` parcels of rising absurdity.
+@export("dd_tray") pub fn dd_tray(mut w: World, x: f32, y: f32, z: f32, yaw: f32, n: u32, seed: u32) {
+    for i in 0..PARCELS { if w.parcels[i].state != P_FREE { free_parcel(mut w, i) } }; w.scene = 1; w.ride.live = 0; w.phys.bodies[RIDE_BODY].live = 0; w.hero.p = v3(x, y, z); w.hero.pp = w.hero.p; w.hero.yaw = yaw; w.hero.state = H_GROUND; w.hero.v = V3 {}; w.tray = v3(x, y + 1.82, z - 0.05); w.tray_v = V3 {}; w.tray_q = Q {}; w.tray_t = 0.0; w.input.mx = 0.0; w.input.my = 0.0
+    let h: f32 = y + 1.86; for k in 0..n { let set = [0u32, 9, 1, 17, 2, 40, 3, 25]; let pk = if seed == 0 { set[(k % 8).to_u64()] } else { let t = pick(seed, k, PACKS); for q in 0..40u32 { let c = pick(seed + q, k, PACKS); let m = PACK_MESH[c.to_u64()].to_u64() * 3; let sc = PACK_SCALE[c.to_u64()]; if PACK_FLAGS[c.to_u64()] & (F_ROUND | F_FLOATS | F_ALIVE | F_ESCAPES | F_SHIFTY) == 0 && fmax(MESH_HALF[m], MESH_HALF[m + 2]) * sc < 0.36 && MESH_HALF[m + 1] * sc < 0.32 && PACK_KG[c.to_u64()] < 14.0 { t = c; break } }; t }; let i = spawn_parcel(mut w, pk, v3(x + rnd(seed, k + 90) * 0.06 - 0.03, h, z - 0.05), rnd(seed, k) * 0.5, 9, 0); if i < PARCELS { w.parcels[i].state = P_LOOSE; h = h + w.parcels[i].half.y * 2.0 + 0.03 } }
+}
+/// Developer console: teleport, spawn, weather, clock, money. Also what the tests drive.
+@export("dd_poke") pub fn dd_poke(mut w: World, what: u32, a: f32, b: f32, c: f32) -> f32 {
+    if what == 0 { let by = v3(a, b, c).sub(w.hero.p); for i in 0..PARCELS { if w.parcels[i].state == P_HELD { let k = body_of(i); w.phys.bodies[k].p = w.phys.bodies[k].p.add(by); w.parcels[i].pp = w.parcels[i].pp.add(by) } }; w.hero.p = v3(a, b, c); w.hero.pp = w.hero.p; w.hero.v = V3 {}; w.hero.state = H_AIR; w.hero.top = b; w.hero.safe = w.hero.p; w.hero.safe_t = 1.0; w.hero.air = 0.0; w.ride.on = 0; w.cam.lag = w.hero.p }
+    else if what == 1 { let f = dir(w.hero.yaw); let at = w.hero.p.mad(f, 1.5 + b); let i = spawn_parcel(mut w, a.to_u32() % PACKS, at, w.hero.yaw, 9, 0); if i < PARCELS { w.parcels[i].state = P_LOOSE }; return i.to_f32() }
+    else if what == 2 { w.sky.want = a.to_u32(); w.sky.want_t = b; w.sky.kind = a.to_u32() }
+    else if what == 3 { w.sky.hour = a }
+    else if what == 4 { w.prog.cash = w.prog.cash + a.to_f64() }
+    else if what == 5 { w.prog.xp = w.prog.xp + a.to_f64(); w.prog.level = level_for(w.prog.xp) }
+    else if what == 6 { return ground(a, c) }
+    else if what == 7 { let i = a.to_u64(); if i < w.city.nstop { let s = w.city.stops[i]; let k = b.to_u32(); return if k == 0 { s.p.x } else if k == 1 { s.p.y } else if k == 2 { s.p.z } else if k == 3 { s.kind.to_f32() } else { s.zone.to_f32() } } }
+    else if what == 8 { w.hero.yaw = a; w.input.yaw = a }
+    else if what == 9 { w.prog.tutorial = a.to_u32() }
+    else if what == 10 { for i in 0..64u64 { if i < UPGRADES.to_u64() { w.prog.up[i] = umin(UP_LEVELS[i], a.to_u32()) } }; for i in 0..RIDES.to_u64() { w.prog.own[i] = 1 } }
+    else if what == 12 { let g = ray(w.phys, v3(a, b + 1.2, c), v3(0.0, -1.0, 0.0), 6.0, 0, 0); return if g.kind == HIT_NONE { -99.0 } else { b + 1.2 - g.t } }
+    else if what == 13 { for i in 0..PARCELS { if w.parcels[i].state != P_FREE { free_parcel(mut w, i) } } }
+    else if what == 11 { let q = push_test(w, v3(a, b, c)); return q }
+    0.0
+}
+priv fn push_test(w: World, p: V3) -> f32 { let h = Hit {}; push_out(w.phys, p, 0.3, mut h).len() }

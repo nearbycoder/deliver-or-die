@@ -1,0 +1,39 @@
+{
+  "name": "deliver-or-die",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "A physics delivery game about parkour, awful vehicles and one very fragile cake. Simulated in Blood, modelled with Bloodshot, drawn with WebGPU.",
+  "homepage": "https://nearbycoder.github.io/deliver-or-die/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nearbycoder/deliver-or-die.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "bash tools/setup.sh",
+    "assets": "bash tools/kit.sh && node tools/pack.mjs",
+    "content": "node tools/content.mjs",
+    "core": "bash tools/core.sh",
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --serve",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bash tools/test.sh",
+    "bench": "node benchmarks/core.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource/chango": "^6.0.0",
+    "@fontsource/dela-gothic-one": "^6.0.1",
+    "@fontsource/dm-mono": "^6.0.0",
+    "@fontsource/yellowtail": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "@webgpu/types": "^0.1.74",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

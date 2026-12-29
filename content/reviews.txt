@@ -1,0 +1,53 @@
+# when | line     (first matching groups are pooled)
+perfect | Five stars. The parcel arrived calmer than I am.
+perfect | Not a scratch. Suspicious. Five stars.
+perfect | I have framed the packaging.
+perfect | So gentle I forgot to be home.
+perfect | My other couriers have been informed about you.
+fast | Arrived before I finished ordering. Now I am scared.
+fast | The parcel was here. Then the sound arrived.
+fast | I blinked and signed for something.
+late | It was a birthday present. She is thirty now.
+late | I have aged. The parcel has aged. We are the same.
+late | Tracking said "soon" in four different seasons.
+wrecked | The refrigerator arrived. Unfortunately so did several other furniture items.
+wrecked | I ordered one of these. I received forty pieces of one of these.
+wrecked | It rattles now. It is a cake.
+wrecked | The box is fine. The box was empty by the end.
+dented | Slightly shorter than advertised, but it has character.
+dented | One corner has seen things.
+dented | There is a footprint. It is not a small foot.
+roof | The package survived. The courier landed on my roof. Four stars.
+roof | Delivered from above, like weather.
+roof | Please use the stairs. Actually, never use the stairs. That was incredible.
+spill | The soup is now mostly courier.
+spill | Coffee arrived externally.
+spill | Half full. I choose to be an optimist.
+cold | The ice cream is soup. The soup is ice cream. Explain.
+cold | Lukewarm. Like our relationship.
+melt | It was a swan when it left. Now it is a duck with regrets.
+melt | I ordered a sculpture and received a puddle with a receipt.
+alive | The robot dog arrived safely. It has taken over my garage.
+alive | It bit me, thanked me, and asked for the Wi-Fi.
+alive | It delivered YOU, didn't it.
+wet | Why is it wet. Why are you wet. It is not raining.
+wet | There was a fish in it. I did not order a fish. I love the fish.
+smash | My neighbour says you waved. From a moving sofa.
+smash | You were chased by a shopping cart. I do not need to know more.
+tumble | Courier arrived upside down but cheerful.
+tumble | You bowed. I think. You were rolling.
+stack | Eleven boxes. One human. No visible head. Delightful.
+stack | I heard the tower coming before I saw it.
+rain | Dry as a biscuit in that storm. Witchcraft.
+vehicle | You parked in my pond. It suits the pond.
+vehicle | I would like that vehicle removed from my hedge.
+glide | It came down on an umbrella. My children have questions about nannies.
+grapple | I opened the window for air and got a courier.
+ok | It is the thing I ordered. What more is there.
+ok | Did the job. Did a little spin. Fine.
+ok | Parcel: good. Courier: sweaty.
+ok | Handed over with a flourish. Unasked for, but noted.
+ok | Would be delivered to again.
+repeat | You again! The kettle's on.
+repeat | Third time this week. Should we just move in together.
+repeat | My favourite courier. Do not tell my other courier.

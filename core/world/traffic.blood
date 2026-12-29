@@ -1,0 +1,116 @@
+/// Cars, crowds, lifts and loose furniture: everything in the city that moves on its own.
+namespace dod
+
+pub fn green(w: World, axis: u32) -> bool { let t = w.time % 26.0; if axis == 0 { t < 11.0 } else { t >= 13.0 && t < 24.0 } }
+priv const CAR_MESH: [u32; 8] = [M_SEDAN, M_HATCH, M_SEDAN, M_HATCH, M_VAN, M_SEDAN, M_BUS, M_HATCH]
+/// Lane centre for a car driving `way` along a road.
+priv fn lane_at(axis: u32, road: u32, way: f32, s: f32) -> V3 { let c = road.to_f32() * PITCH; let o: f32 = 3.4 * way; let x = if axis == 0 { s } else { c - o }; let z = if axis == 0 { c + o } else { s }; v3(x, ground(x, z), z) }
+priv fn heading(axis: u32, way: f32) -> f32 { if axis == 0 { if way > 0.0 { -1.5707963 } else { 1.5707963 } } else if way > 0.0 { 3.1415927 } else { 0.0 } }
+priv fn seed_car(mut w: World, i: u64, near: f32, far: f32) {
+    let k = w.tick * 97 % 9000011 + i.to_u32() * 131
+    for t in 0..12u32 {
+        let axis = pick(k, t, 2); let road = pick(k, t + 20, if axis == 0 { 12 } else { 13 }); let way: f32 = if pick(k, t + 40, 2) == 0 { 1.0 } else { -1.0 }; let len = if axis == 0 { EAST } else { 1056.0 }; let s = clamp((if axis == 0 { w.hero.p.x } else { w.hero.p.z }) + (rnd(k, t + 60) * 2.0 - 1.0) * far, 14.0, len - 14.0)
+        let p = lane_at(axis, road, way, s); let d = p.gap(w.hero.p); if d < near || d > far { continue }
+        let clash = false; for j in 0..CARS { if j != i && w.cars[j].live != 0 && w.cars[j].p.gap(p) < 13.0 { clash = true } }; if clash { continue }
+        let m = CAR_MESH[pick(k, t + 80, 8).to_u64()]; w.cars[i] = Car { p: p, pp: p, yaw: heading(axis, way), pyaw: heading(axis, way), axis: axis, road: road, way: way, s: s, v: 6.0, mesh: m, a: if m == M_BUS { hex(14897219) } else if pick(k, t + 90, 7) == 0 { hex(16764723) } else { [hex(15658734), hex(3820364), hex(13583422), hex(4164560), hex(7842492), hex(16761204), hex(9345196), hex(5151606)][pick(k, t + 91, 8).to_u64()] }, live: 1, rider: if pick(k, t + 90, 7) == 0 && m == M_SEDAN { 1 } else { 0 }, taste: 0.8 + rnd(k, t + 95) * 0.45 }
+        return
+    }
+}
+pub fn step_cars(mut w: World, dt: f32) {
+    let jam = w.sky.force[E_JAM.to_u64()]; let c = w.hero.p; let rider = w.ride.on != 0; let hp = c; let hv = w.hero.v
+    for i in 0..CARS {
+        if w.cars[i].live == 0 || w.cars[i].p.gap(c) > 270.0 { if (w.tick + i.to_u32()) % 12 == 0 { w.cars[i].live = 0; seed_car(mut w, i, if w.tick < 240 { 25.0 } else { 120.0 }, 250.0) }; continue }
+        let a = w.cars[i]; w.cars[i].pp = a.p; w.cars[i].pyaw = a.yaw; let f = dir(a.yaw); let half: f32 = if a.mesh == M_BUS { 4.8 } else if a.mesh == M_VAN { 2.7 } else { 2.3 }
+        let gap: f32 = 60.0
+        for j in 0..CARS { if j == i || w.cars[j].live == 0 { continue }; let o = w.cars[j]; let d = o.p.sub(a.p); let al = d.dot(f); if al <= 0.0 || al > 40.0 { continue }; let lat = fabs(d.dot(right_of(a.yaw))); if lat < 1.9 { gap = fmin(gap, al - half - (if o.mesh == M_BUS { 4.8f32 } else { 2.4f32 })) } }
+        let d = hp.sub(a.p); let al = d.dot(f); if al > 0.0 && al < 26.0 && fabs(d.dot(right_of(a.yaw))) < (if rider { 2.3f32 } else { 1.5f32 }) && fabs(d.y) < 1.5 { let g = al - half - 1.4 - (if hv.dot(f) < -4.0 { 5.0f32 } else { 0.0f32 }); if g < gap { gap = g; if al < 11.0 && a.v < 3.0 { w.cars[i].honk = a.honk + dt; if w.cars[i].honk > 1.6 { w.cars[i].honk = -3.0; sfx(mut w, X_HONK, a.p, 0.7, 0.8 + a.taste * 0.4) } } } }
+        for k in 0..PARCELS { if w.parcels[k].state == P_LOOSE { let e = w.phys.bodies[body_of(k)].p.sub(a.p); let l = e.dot(f); if l > 0.0 && l < 14.0 && fabs(e.dot(right_of(a.yaw))) < 1.3 { gap = fmin(gap, l - half - 0.8) } } }
+        let want = 10.5 * a.taste * (1.0 - 0.72 * jam) * (0.55 + 0.45 * w.phys.slick)
+        if a.turn >= 0.0 {
+            let v = ease(a.v, fmin(5.2, fmax(0.0, (gap - 1.0) * 1.4)), 4.0, dt); let t = a.turn + v * dt / a.len; w.cars[i].v = v
+            if t >= 1.0 { let p = a.p2; let s = if a.nx == 0 { p.x } else { p.z }; w.cars[i].axis = a.nx; w.cars[i].road = a.nr; w.cars[i].way = a.nw; w.cars[i].s = s; w.cars[i].turn = -1.0; w.cars[i].p = p; w.cars[i].yaw = heading(a.nx, a.nw) } else { let u = 1.0 - t; let p = a.p0.mul(u * u).add(a.p1.mul(2.0 * u * t)).add(a.p2.mul(t * t)); let q = a.p1.sub(a.p0).mul(u).add(a.p2.sub(a.p1).mul(t)); w.cars[i].turn = t; w.cars[i].p = v3(p.x, ground(p.x, p.z), p.z); w.cars[i].yaw = yaw_of(q) }
+            continue
+        }
+        // Next junction ahead.
+        let kk = if a.way > 0.0 { ((a.s + 10.6) / PITCH).ceil() } else { ((a.s - 10.6) / PITCH).floor() }; let at = kk * PITCH; let togo = fabs(at - a.s) - 10.5; let last: f32 = if a.axis == 0 { 12.0 } else { 11.0 }; let stop_ = !green(w, a.axis) && togo > -0.5
+        if stop_ && togo < 30.0 { gap = fmin(gap, togo + 0.6 - half + 2.2) }
+        let v = fmin(want, fmax(0.0, (gap - 0.8) * 1.3)); w.cars[i].v = if v < a.v { fmax(v, a.v - 14.0 * dt) } else { fmin(v, a.v + 5.0 * dt) }; w.cars[i].s = a.s + a.way * w.cars[i].v * dt; w.cars[i].bump = ease(a.bump, 0.0, 3.0, dt); if a.honk > 0.0 && w.cars[i].v > 3.0 { w.cars[i].honk = 0.0 } else if a.honk < 0.0 { w.cars[i].honk = fmin(0.0, a.honk + dt) }
+        if togo <= 0.12 && !stop_ {
+            let r = pick(w.tick + i.to_u32() * 17, 3, 10); let nx = 1 - a.axis; let lim: f32 = if nx == 0 { EAST } else { 1056.0 }; let mustturn = kk <= 0.0 || kk >= last; let left = r < 2; let right = r >= 7
+            if mustturn || left || right {
+                let nw_: f32 = if left == (a.axis == 0) { 0.0 - a.way } else { a.way }; let cross = a.road.to_f32() * PITCH; let nw = if cross <= 1.0 { 1.0 } else if cross >= lim - 1.0 { -1.0 } else { nw_ }; let nr = clamp(kk, 0.0, last).to_u32(); let p0 = lane_at(a.axis, a.road, a.way, a.s); let p2 = lane_at(nx, nr, nw, cross + nw * 10.6); let corner = if a.axis == 0 { v3(p2.x, p0.y, p0.z) } else { v3(p0.x, p0.y, p2.z) }
+                w.cars[i].turn = 0.0; w.cars[i].p0 = p0; w.cars[i].p1 = corner; w.cars[i].p2 = p2; w.cars[i].nx = nx; w.cars[i].nr = nr; w.cars[i].nw = nw; w.cars[i].len = p0.dist(corner) * 0.75 + corner.dist(p2) * 0.75; continue
+            }
+        }
+        w.cars[i].p = lane_at(a.axis, a.road, a.way, w.cars[i].s); w.cars[i].yaw = a.yaw + clamp(wrap_pi(heading(a.axis, a.way) - a.yaw), -3.0 * dt, 3.0 * dt)
+    }
+}
+pub fn lift_pos(l: Lift, t: f32) -> V3 {
+    if l.kind == 2 { let a = (t / l.period + l.phase) * 6.2831853; return l.p.add(v3(0.0, 11.0 * a.sin() - 2.25, 11.0 * a.cos())) }
+    let u = (t / l.period + l.phase) % 1.0; let tri = if u < 0.5 { u * 2.0 } else { 2.0 - u * 2.0 }; let e = smooth(0.16, 0.84, tri); let p = l.p.lerp(l.q, e); if l.kind == 1 { v3(p.x, p.y + 14.0 * (e * 3.14159).sin(), p.z) } else { p }
+}
+priv fn kin(mut p: Phys, c: V3, h: V3, yaw: f32, tag: u32, vel: V3) { if p.nkin < KINS { p.kins[p.nkin] = Solid { c: c, h: h, m: q_yaw(yaw).m3(), tag: tag, vel: vel }; p.nkin = p.nkin + 1 } }
+/// Rebuild the list of moving solids near the action.
+pub fn movers(mut w: World, dt: f32) {
+    w.phys.nkin = 0; let c = w.hero.p
+    for i in 0..w.city.nlift { let l = w.city.lifts[i]; if l.kind == 3 { continue }; let a = lift_pos(l, w.time - dt); if a.gap(c) > 110.0 && w.scene == 0 { continue }; let b = lift_pos(l, w.time); let v = b.sub(a).mul(1.0 / dt); kin(mut w.phys, a, l.h, 0.0, 0, v); if l.kind != 0 { for s in [-1.0f32, 1.0f32] { kin(mut w.phys, a.add(v3(s * l.h.x, 0.5, 0.0)), v3(0.05, 0.55, l.h.z), 0.0, 0, v) }; kin(mut w.phys, a.add(v3(0.0, 2.0, 0.0)), v3(l.h.x, 0.06, l.h.z), 0.0, 0, v) } }
+    for i in 0..CARS {
+        let a = w.cars[i]; if a.live == 0 || a.p.gap(c) > 75.0 { continue }
+        let vel = a.p.sub(a.pp).mul(1.0 / dt); let y = a.p.y; let at = a.pp
+        if a.mesh == M_BUS { kin(mut w.phys, at.add(v3(0.0, 1.72, 0.0)), v3(1.22, 1.32, 4.6), a.yaw, TAG_CAR, vel) } else if a.mesh == M_VAN { kin(mut w.phys, at.add(v3(0.0, 1.25, 0.1)), v3(1.02, 0.92, 2.45), a.yaw, TAG_CAR, vel) } else { let s = a.mesh == M_SEDAN; kin(mut w.phys, at.add(v3(0.0, 0.62, 0.0)), v3(if s { 0.90 } else { 0.78 }, 0.34, if s { 2.15 } else { 1.7 }), a.yaw, TAG_CAR, vel); kin(mut w.phys, at.add(v3(0.0, 1.18, 0.0)).mad(dir(a.yaw), -0.15), v3(0.68, 0.30, 0.95), a.yaw, TAG_CAR, vel) }
+        let _ = y
+    }
+}
+
+pub const PK_PERSON: u32 = 0
+pub const PK_DOG: u32 = 1
+pub const PK_CAT: u32 = 2
+pub const PK_BIRD: u32 = 3
+pub const PK_RUNNER: u32 = 4
+pub const PK_GOAT: u32 = 5
+pub const PK_DUCK: u32 = 6
+priv fn ring_at(block: u32, s: f32, off: f32) -> (V3, f32) {
+    let cx = ((block % 12).to_f32() + 0.5) * PITCH; let cz = ((block / 12).to_f32() + 0.5) * PITCH; let r = 38.8 + off; let u = s % 4.0; let k = u.floor(); let t = (u - k) * 2.0 - 1.0; let yaw = k * -1.5707963
+    let p = if k == 0.0 { v3(cx + r * t, 0.0, cz - r) } else if k == 1.0 { v3(cx + r, 0.0, cz + r * t) } else if k == 2.0 { v3(cx - r * t, 0.0, cz + r) } else { v3(cx - r, 0.0, cz - r * t) }
+    let g = ground(p.x, p.z); (v3(p.x, if g < -0.5 { 0.0 } else { g }, p.z), yaw - 1.5707963)
+}
+pub fn step_peds(mut w: World, dt: f32) {
+    let c = w.hero.p; let hv = w.hero.v; let sp = hv.len(); let ridev = if w.ride.on != 0 { w.phys.bodies[RIDE_BODY].v.len() } else { 0.0 }; let night = w.sky.hour < 6.0 || w.sky.hour > 22.0; let quiet: u64 = if night { 60 } else if w.sky.rain > 0.5 { 74 } else { PEDS }; let run_ = w.sky.force[E_MARATHON.to_u64()]; let dogs = w.sky.force[E_DOGS.to_u64()]; let ducks = w.sky.force[E_DUCKS.to_u64()]; let goats = w.sky.force[E_GOATS.to_u64()]
+    for i in 0..PEDS {
+        if w.peds[i].live == 0 || w.peds[i].p.gap(c) > 125.0 {
+            if (w.tick + i.to_u32()) % 10 != 0 || i >= quiet { w.peds[i].live = 0; continue }
+            let k = w.tick * 13 % 8000009 + i.to_u32() * 7; let bx = clamp((c.x / PITCH).floor() + pick(k, 1, 3).to_f32() - 1.0, 0.0, 11.0).to_u32(); let bz = clamp((c.z / PITCH).floor() + pick(k, 2, 3).to_f32() - 1.0, 0.0, 10.0).to_u32(); let s = rnd(k, 3) * 4.0; let off = rnd(k, 4) * 1.4 - 0.7; let (p, y) = ring_at(bz * 12 + bx, s, off); let d = p.gap(c); if (d < 55.0 && w.tick > 240) || d > 120.0 { w.peds[i].live = 0; continue }
+            let q = rnd(k, 5); let kind = if q < run_ * 0.55 { PK_RUNNER } else if q < 0.04 + dogs * 0.5 { PK_DOG } else if q < 0.06 + dogs * 0.5 { PK_CAT } else if q < 0.06 + goats * 0.6 { PK_GOAT } else if q < 0.06 + ducks * 0.6 { PK_DUCK } else if q < 0.16 { PK_BIRD } else { PK_PERSON }
+            w.peds[i] = Ped { p: p, pp: p, yaw: y, pyaw: y, kind: kind, block: bz * 12 + bx, s: s, way: if pick(k, 6, 2) == 0 { 1.0 } else { -1.0 }, v: if kind == PK_RUNNER { 3.6 } else { 1.0 + rnd(k, 7) * 0.7 }, off: off, seed: k, live: 1 }; continue
+        }
+        let a = w.peds[i]; w.peds[i].pp = a.p; w.peds[i].pyaw = a.yaw; w.peds[i].t = a.t + dt; let d = a.p.sub(c); let dist = d.flat().len(); let threat = fmax(sp, ridev)
+        if a.state == 0 {
+            let v = a.v * (if w.sky.rain > 0.5 { 1.5f32 } else { 1.0f32 }); let s = a.s + a.way * v * dt / 38.8; s = if s < 0.0 { s + 4.0 } else { s }; let (p, y) = ring_at(a.block, s, a.off); let yy = if a.way > 0.0 { y } else { y + 3.1415927 }; w.peds[i].s = s; w.peds[i].p = p; w.peds[i].yaw = a.yaw + clamp(wrap_pi(yy - a.yaw), -4.0 * dt, 4.0 * dt); w.peds[i].gait = a.gait + v * dt * 1.35
+            if fabs(d.y) < 2.2 {
+                if a.kind == PK_BIRD && dist < 5.0 { w.peds[i].state = 4; w.peds[i].t = 0.0; w.peds[i].side = d.flat().unit().mul(4.0).add(v3(0.0, 4.5, 0.0)); if w.tick % 3 == 0 { sfx(mut w, X_POP, a.p, 0.15, 1.8) } }
+                else if dist < 1.0 && threat > 2.5 { let n = if dist > 0.05 { d.flat().unit() } else { v3(1.0, 0.0, 0.0) }; w.peds[i].state = 3; w.peds[i].t = 0.0; w.peds[i].side = n.mul(2.2 + threat * 0.30).add(v3(0.0, 2.6 + threat * 0.16, 0.0)); bump(mut w, S_BONKS, 1.0); sfx(mut w, if a.kind == PK_DUCK { X_QUACK } else if a.kind == PK_DOG { X_BARK } else { X_YELP }, a.p, 0.6, 1.0 + rnd(a.seed, 3) * 0.5); note(mut w, N_TEXT, 17, a.seed.to_f32() % 9.0); if threat > 6.0 && w.ride.on == 0 { w.hero.v = w.hero.v.mul(0.72) }; let p = a.p.add(v3(0.0, 1.2, 0.0)); burst(mut w, p, 5, 2.5, 0.6, 0.10, hex(16766720), 6) }
+                else if threat > 6.0 && dist < 6.5 && hv.flat().unit().dot(d.flat().unit()) > 0.82 { let r = v3(0.0 - hv.z, 0.0, hv.x).unit(); let sd: f32 = if d.dot(r) > 0.0 { 1.0 } else { -1.0 }; w.peds[i].state = 1; w.peds[i].t = 0.0; w.peds[i].side = r.mul(sd * 3.6).add(v3(0.0, 2.2, 0.0)) }
+                else if dist < 3.4 && sp < 1.0 && a.kind == PK_PERSON && pick(a.seed, 8, 3) == 0 { w.peds[i].state = 2; w.peds[i].t = 0.0 }
+            }
+        } else if a.state == 2 { w.peds[i].yaw = a.yaw + clamp(wrap_pi(yaw_of(d.neg()) - a.yaw), -5.0 * dt, 5.0 * dt); if a.t > 2.4 { w.peds[i].state = 0; w.peds[i].seed = a.seed + 1 } }
+        else if a.state == 4 { w.peds[i].p = a.p.mad(a.side, dt); w.peds[i].yaw = yaw_of(a.side); if a.t > 6.0 { w.peds[i].live = 0 } }
+        else {
+            w.peds[i].side.y = a.side.y - 14.0 * dt; let p = a.p.mad(a.side, dt); let g = ground(p.x, p.z); let gg = if g < -0.5 { 0.0 } else { g }; if p.y < gg { p.y = gg; w.peds[i].side = V3 {} }; let hit = Hit {}; let o = push_out(w.phys, p.add(v3(0.0, 0.9, 0.0)), 0.3, mut hit); w.peds[i].p = p.add(o.flat())
+            if a.t > (if a.state == 1 { 1.1f32 } else { 2.1f32 }) { let (q, _y) = ring_at(a.block, a.s, a.off); let e = q.sub(w.peds[i].p).flat(); if e.len() < 0.25 { w.peds[i].state = 0; w.peds[i].t = 0.0 } else { w.peds[i].p = w.peds[i].p.mad(e.unit(), 1.6 * dt); w.peds[i].yaw = yaw_of(e); w.peds[i].gait = a.gait + 2.1 * dt } }
+        }
+    }
+}
+/// Horns clear a path, more or less.
+pub fn scatter(mut w: World, at: V3, r: f32) { for i in 0..PEDS { let a = w.peds[i]; if a.live != 0 && a.state == 0 && a.p.gap(at) < r { let d = a.p.sub(at).flat().unit(); w.peds[i].state = 1; w.peds[i].t = 0.0; w.peds[i].side = d.mul(3.0).add(v3(0.0, 2.4, 0.0)) } } }
+
+/// Wake street furniture when something is about to hit it.
+pub fn step_loose(mut w: World) {
+    let c = if w.ride.on != 0 { w.phys.bodies[RIDE_BODY].p } else { w.hero.p }; let v = if w.ride.on != 0 { w.phys.bodies[RIDE_BODY].v } else { w.hero.v }; let start = (w.tick % 5).to_u64(); let i = start
+    while i < w.city.nloose {
+        let l = w.city.loose[i]; let k = l.mesh.to_u64() * 3; let r = fmax(MESH_HALF[k], MESH_HALF[k + 2]) * l.s
+        if l.body == 0 { let near = l.p.gap(c) < r + 1.4 + v.len() * 0.12 && fabs(l.p.y - c.y) < 2.5; let hitby = near; if !hitby { for q in 0..PARCELS { if w.parcels[q].state == P_LOOSE && w.phys.bodies[body_of(q)].p.gap(l.p) < r + 1.0 && w.phys.bodies[body_of(q)].asleep == 0 { hitby = true; break } } }
+            if hitby { let b = free_body(w.phys, LOOSE_BODY, LOOSE_BODY + LOOSE_MAX); if b < BODIES { let h = v3(MESH_HALF[k], MESH_HALF[k + 1], MESH_HALF[k + 2]).mul(l.s); let m = v3(MESH_MID[k], MESH_MID[k + 1], MESH_MID[k + 2]).mul(l.s); let tall = l.mesh == M_CAFE; w.phys.shapes[b * PER] = if tall { Shape { c: v3(0.0, 0.38, 0.0), h: v3(0.85, 0.38, 0.36) } } else { Shape { c: m, h: h } }; if tall { w.phys.shapes[b * PER + 1] = Shape { c: v3(0.0, 2.2, 0.0), h: v3(0.8, 0.12, 0.8) } }; make_body(mut w.phys, b, if tall { 2 } else { 1 }, l.mass, l.p.add(v3(0.0, 0.01, 0.0)), q_yaw(l.yaw), V3 {}); w.city.loose[i].body = b.to_u32(); w.loose_of[b - LOOSE_BODY] = i.to_u32() } } }
+        else { let b = l.body.to_u64(); if w.phys.bodies[b].hit > 1.0 && w.tick % 5 == 0 { let hp = w.phys.bodies[b].p; if w.phys.bodies[b].hit > 2.4 { sfx(mut w, if l.mesh == M_BIN || l.mesh == M_P_BARREL || l.mesh == M_CAFE { X_CLANK } else { X_THUD }, hp, sat(w.phys.bodies[b].hit * 0.07), 1.0 + rnd(w.tick, 8) * 0.4) } }; if w.phys.bodies[b].p.gap(c) > 85.0 || w.phys.bodies[b].p.y < -10.0 { w.phys.bodies[b].live = 0; w.city.loose[i].body = 0; bump(mut w, S_PROPS, 1.0) } }
+        i = i + 5
+    }
+}

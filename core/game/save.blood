@@ -1,0 +1,40 @@
+/// Saves. One walk over the persistent fields, used for both directions, so a field can
+/// never be written and forgotten. Arrays carry their length: old saves load into new builds.
+namespace dod
+
+pub const SAVE_MAGIC: f64 = 68797668.0
+pub const SAVE_VERSION: f64 = 1.0
+priv struct Head { pub n: u64, pub end: u64, pub out: bool }
+priv fn d(mut t: [f64; 3000], mut h: Head, mut v: f64) { if h.out { if h.n < TAPE { t[h.n] = v } } else if h.n < h.end { v = t[h.n] }; h.n = h.n + 1 }
+priv fn f(mut t: [f64; 3000], mut h: Head, mut v: f32) { let x = v.to_f64(); d(mut t, mut h, mut x); v = x.to_f32() }
+priv fn u(mut t: [f64; 3000], mut h: Head, mut v: u32) { let x = v.to_f64(); d(mut t, mut h, mut x); v = if x >= 0.0 && x < 4294967296.0 { x.to_u32() } else { 0 } }
+/// Array header. Returns how many entries the tape holds.
+priv fn arr(mut t: [f64; 3000], mut h: Head, n: u64) -> u64 { let x = n.to_f64(); d(mut t, mut h, mut x); if x < 0.0 || x > 2000.0 { 0 } else { x.to_u64() } }
+priv fn us(mut t: [f64; 3000], mut h: Head, mut a: [u32], n: u64) { let m = arr(mut t, mut h, n); for i in 0..m { let v: u32 = if i < n { a[i] } else { 0 }; u(mut t, mut h, mut v); if i < n { a[i] = v } } }
+priv fn fs(mut t: [f64; 3000], mut h: Head, mut a: [f32], n: u64) { let m = arr(mut t, mut h, n); for i in 0..m { let v: f32 = if i < n { a[i] } else { 0.0 }; f(mut t, mut h, mut v); if i < n { a[i] = v } } }
+priv fn walk(mut w: World, mut h: Head) {
+    d(mut w.tape, mut h, mut w.prog.cash); d(mut w.tape, mut h, mut w.prog.xp); d(mut w.tape, mut h, mut w.prog.played); u(mut w.tape, mut h, mut w.prog.level); u(mut w.tape, mut h, mut w.prog.gems); u(mut w.tape, mut h, mut w.prog.prestige); u(mut w.tape, mut h, mut w.prog.tutorial); u(mut w.tape, mut h, mut w.prog.last_ride)
+    us(mut w.tape, mut h, mut w.prog.up, 64); us(mut w.tape, mut h, mut w.prog.own, 64); us(mut w.tape, mut h, mut w.prog.parts, 32); us(mut w.tape, mut h, mut w.prog.parts_own, 256); us(mut w.tape, mut h, mut w.prog.feat, 256); fs(mut w.tape, mut h, mut w.prog.rep, 8); fs(mut w.tape, mut h, mut w.prog.best, 16)
+    let m = arr(mut w.tape, mut h, 64); for i in 0..m { if i < 64 { d(mut w.tape, mut h, mut w.prog.stat[i]) } else { h.n = h.n + 1 } }
+    u(mut w.tape, mut h, mut w.prog.plan); u(mut w.tape, mut h, mut w.prog.shirt); u(mut w.tape, mut h, mut w.prog.trim); u(mut w.tape, mut h, mut w.prog.hat); u(mut w.tape, mut h, mut w.prog.hair); u(mut w.tape, mut h, mut w.prog.skin); u(mut w.tape, mut h, mut w.prog.look); u(mut w.tape, mut h, mut w.prog.livery); u(mut w.tape, mut h, mut w.prog.hue); u(mut w.tape, mut h, mut w.prog.daily); f(mut w.tape, mut h, mut w.prog.daily_best)
+    let c = arr(mut w.tape, mut h, 128); for i in 0..c { if i < 128 { u(mut w.tape, mut h, mut w.prog.clients[i].count); f(mut w.tape, mut h, mut w.prog.clients[i].mood); u(mut w.tape, mut h, mut w.prog.clients[i].last) } else { h.n = h.n + 3 } }
+    let k = arr(mut w.tape, mut h, CREWS); for i in 0..k { if i < CREWS { u(mut w.tape, mut h, mut w.biz.crew[i].live); u(mut w.tape, mut h, mut w.biz.crew[i].face); u(mut w.tape, mut h, mut w.biz.crew[i].skill); f(mut w.tape, mut h, mut w.biz.crew[i].grade); u(mut w.tape, mut h, mut w.biz.crew[i].zone); d(mut w.tape, mut h, mut w.biz.crew[i].done); u(mut w.tape, mut h, mut w.biz.crew[i].ride) } else { h.n = h.n + 7 } }
+    us(mut w.tape, mut h, mut w.biz.hub, 10); us(mut w.tape, mut h, mut w.biz.gear, 8); fs(mut w.tape, mut h, mut w.biz.priority, 10); fs(mut w.tape, mut h, mut w.biz.share, 60); d(mut w.tape, mut h, mut w.biz.total); d(mut w.tape, mut h, mut w.biz.income); d(mut w.tape, mut h, mut w.biz.broken)
+    f(mut w.tape, mut h, mut w.sky.hour); u(mut w.tape, mut h, mut w.sky.day); f(mut w.tape, mut h, mut w.hero.safe.x); f(mut w.tape, mut h, mut w.hero.safe.y); f(mut w.tape, mut h, mut w.hero.safe.z)
+}
+/// Position-weighted checksum: catches truncation, edits and swapped values.
+@overflow(wrap)
+priv fn seal(t: [f64; 3000], from: u64, to: u64) -> f64 { let h: u32 = 2166136261; for i in from..to { let v = t[i]; let a = if v < 0.0 { 0.0 - v } else { v }; let q = (a * 64.0) % 4294967296.0; h = hash(h ^ q.to_u32()) + i.to_u32() }; h.to_f64() }
+/// Fill the tape with a complete save. Returns its length.
+pub fn save(mut w: World) -> u64 {
+    let h = Head { n: 4, end: TAPE, out: true }; walk(mut w, mut h); let n = h.n; w.tape[0] = SAVE_MAGIC; w.tape[1] = SAVE_VERSION; w.tape[2] = n.to_f64(); let c = seal(w.tape, 4, n); w.tape[3] = c; n
+}
+/// Restore from the tape. 0 is success, 1 not a save, 2 damaged, 3 from a newer game.
+pub fn restore(mut w: World, n: u64) -> u32 {
+    if n < 8 || n > TAPE || w.tape[0] != SAVE_MAGIC { return 1 }
+    if w.tape[1] > SAVE_VERSION { return 3 }
+    if w.tape[2] != n.to_f64() || w.tape[3] != seal(w.tape, 4, n) { return 2 }
+    let h = Head { n: 4, end: n, out: false }; walk(mut w, mut h)
+    w.prog.level = level_for(w.prog.xp); w.prog.own[0] = 1; w.hero.p = w.hero.safe.add(v3(0.0, 0.4, 0.0)); w.hero.pp = w.hero.p; if w.prog.tutorial > 0 && w.prog.tutorial < 4 { w.prog.tutorial = 0 }; rates(mut w); refresh_offers(mut w, true)
+    0
+}

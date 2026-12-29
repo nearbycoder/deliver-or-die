@@ -1,0 +1,21 @@
+# id | wants | patience (x time) | tip | fuss (x damage care) | five star line | three star line | one star line
+grandma | care | 1.5 | .9 | .8 | Such a lovely courier. Far too thin. | It's here, dear. Most of it. | In my day the milk arrived by horse and the horse apologised.
+scientist | data | 1 | 1.2 | 1 | Parcel arrived in all expected dimensions. | Results inconclusive. Parcel also inconclusive. | Hypothesis: you threw it. Confidence: very high.
+tycoon | style | .7 | 2.2 | 1.5 | Adequate. I have bought your street as a tip. | My butler has seen better. My butler's butler, too. | I shall be suing the concept of delivery.
+influencer | spectacle | .9 | 1.4 | .7 | This delivery literally changed my engagement. | Kinda mid but the wall-run got clipped. | Exposed: courier RUINS unboxing (part 1 of 9)
+builder | strength | 1.1 | 1 | .4 | Solid. Level. Square. Good lad energy. | Bit wonky. So's the building. | I asked for a delivery, not a demolition.
+chef | heat | .7 | 1.3 | 1.1 | Hot! Perfect! I am weeping into the stock! | It is lukewarm, like my heart. | You have delivered me a cold crime.
+artist | chaos | 1.2 | 1.1 | .5 | The dent says everything I could not. | I see what you were going for. I do not. | Derivative. Also broken. Mostly derivative.
+athlete | speed | .6 | 1.1 | .7 | NEW PERSONAL BEST! Yours, not mine. | Good hustle. Bad knees. | I could have jogged there and back with it.
+cat | quiet | 1.3 | 1 | 1.2 | Purr. | Stares. | Pushes this review off the table.
+clerk | paperwork | 1 | .8 | 1 | Form complete. A small tear was shed. | Received. Please see 14 attached notes. | Filed under I, for Incident.
+farmer | sturdy | 1.6 | .9 | .4 | Good as gold and twice as muddy. | Goat ate the label. Fair enough. | I've had hail more considerate.
+sailor | grit | 1.3 | 1 | .6 | Ship-shape! Take a biscuit. | Bit damp. So am I. | Overboard with ye.
+performer | spectacle | .9 | 1.3 | .6 | Encore! ENCORE! | A solid second act. | Even the mime booed.
+spy | quiet | .8 | 1.6 | 1 | The eagle has the parcel. Forget my address. | You were followed. By a goose. | You rang the BELL?
+student | cheap | .8 | .4 | .5 | You are the only adult I trust. | It's fine. Everything's fine. | I'm using this as my excuse.
+robot | precision | 1 | 1 | 1.1 | TOLERANCE: 0.00. AFFECTION: 0.01. | PARCEL ACCEPTABLE. COURIER: FLESHY. | ERROR 418: PARCEL IS A TEAPOT NOW
+hermit | effort | 1.8 | 1.5 | .7 | You climbed all this way? Nobody climbs. | Leave it. Leave me. Thanks. | I moved here to avoid this.
+official | punctual | .8 | 1.1 | 1 | You have the city's official gratitude (non-transferable). | Noted. In pencil. | There will be a hearing.
+kid | chaos | .7 | .3 | .3 | THAT WAS SO COOL DO IT AGAIN | can you do a flip tho | i'm telling
+mum | care | 2 | 1 | .4 | So proud of you. Wear a coat. | You look tired. Sit down. | I'm not angry, just disappointed.

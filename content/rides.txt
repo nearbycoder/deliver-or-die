@@ -1,0 +1,54 @@
+# name | body mesh | kind | price | level | top m/s | accel | grip | kg | cargo kg | stability | colour a | b | blurb
+# kinds: board skates scooter bike moto cart car boat amphib hover drone glider jet plane bot
+Rusty Bicycle | bicycle | bike | 0 | 1 | 9 | 4.2 | 6 | 16 | 25 | .55 | b5651d | 8a4a22 | Two wheels, one brake, no regrets.
+Third-Hand Skateboard | skateboard | board | 60 | 1 | 8 | 3.6 | 4.5 | 4 | 12 | .45 | e2604f | 2a2f3a | Previously owned by a dentist.
+Roller Skates | skate | skates | 90 | 1 | 9.5 | 4.4 | 4 | 3 | 20 | .5 | ff5fa2 | ffffff | Hands free. Dignity optional.
+Kick Scooter | kick_scooter | scooter | 120 | 1 | 9.5 | 4.6 | 6 | 7 | 14 | .55 | 4fe0c0 | 2a2f3a | Shins not included.
+Liberated Shopping Cart | shopping_cart | cart | 40 | 1 | 7.5 | 3.5 | 3.4 | 22 | 110 | .7 | c9d3dc | d0453e | One wheel has its own opinions.
+Handcart | hand_cart | cart | 150 | 2 | 7 | 3.4 | 5 | 18 | 190 | .8 | d0453e | c9955a | The honest worker's flatbed.
+City Bicycle | bicycle | bike | 260 | 2 | 11.5 | 5.2 | 7.5 | 13 | 30 | .65 | 3f7fd0 | ffffff | Has a bell. The bell is loud.
+Electric Bicycle | bicycle | bike | 780 | 4 | 14.5 | 7.5 | 8 | 22 | 40 | .72 | 58d68d | 2a2f3a | Legally a bicycle. Spiritually a rocket.
+Cargo Bicycle | cargo_bike | bike | 620 | 3 | 10.5 | 4.6 | 7 | 32 | 130 | .8 | f2a33a | c9955a | A bathtub with ambitions.
+Electric Cargo Bicycle | cargo_bike | bike | 1400 | 6 | 13.5 | 6.4 | 7.8 | 40 | 170 | .85 | 2fc6b0 | f5efe6 | Moves a fridge. Judges you.
+Pocket Scooter | moped | moto | 950 | 4 | 15.5 | 7 | 7.5 | 78 | 60 | .7 | ff7a59 | fff3dc | Meep.
+Vintage Scooter | moped | moto | 1500 | 6 | 17 | 7.4 | 8 | 92 | 70 | .74 | 6fd3c0 | fff3dc | Meep, but tasteful.
+Courier Motorcycle | motorbike | moto | 3200 | 9 | 26 | 12 | 9 | 150 | 60 | .66 | d0453e | 2a2f3a | Fast enough to outrun your reviews.
+Midnight Motorcycle | motorbike | moto | 7800 | 15 | 32 | 15 | 10 | 160 | 60 | .7 | 1e2228 | 8a63ff | It hums in minor key.
+Golf Cart | golf_cart | car | 1900 | 5 | 12.5 | 5.5 | 8 | 380 | 220 | .72 | fdfbf6 | 3a9d5d | Fore! Also aft.
+Turbo Golf Cart | golf_cart | car | 5200 | 12 | 21 | 10 | 9 | 390 | 220 | .7 | 8a63ff | ffd34d | Banned at four country clubs.
+Delivery Van | van | car | 4400 | 8 | 19 | 6.5 | 9 | 1100 | 600 | .82 | ffb03a | 3a4b54 | The smell is included.
+Electric Van | van | car | 8600 | 13 | 22 | 9 | 9.5 | 1250 | 700 | .86 | 4fc3f7 | ffffff | Silent, so honk.
+Armoured Van | van | car | 15500 | 19 | 19 | 6 | 9.5 | 1900 | 700 | .92 | 4a5568 | f2c14e | For vases with enemies.
+Compact Truck | truck | car | 7200 | 11 | 18 | 6 | 9 | 1700 | 1600 | .84 | 3f7fd0 | c9d3dc | Compact is relative.
+Heavy Truck | truck | car | 18000 | 18 | 20 | 5.5 | 9.5 | 3200 | 4000 | .9 | d0453e | 9aa8b4 | Turning is a team effort.
+Festival Truck | truck | car | 24000 | 24 | 21 | 7 | 10 | 3000 | 4200 | .92 | ff5fa2 | ffd34d | Hauls a stage. Is a stage.
+Off-Road Jeep | jeep | car | 6400 | 10 | 22 | 9.5 | 11 | 1000 | 380 | .78 | 7a8f5a | 3a3a44 | Roads are a suggestion.
+Dune Jeep | jeep | car | 12500 | 17 | 26 | 12 | 12 | 960 | 380 | .8 | ffb03a | d0453e | Allergic to asphalt.
+Second-Hand Sedan | sedan | car | 3600 | 7 | 23 | 8 | 9.5 | 1050 | 200 | .84 | 9aa8b4 | 6a7480 | Boot smells of soup.
+Hot Hatch | hatch | car | 8200 | 14 | 29 | 12 | 11 | 950 | 160 | .84 | ffd34d | 2a2f3a | A shopping bag with a turbo.
+Retired Taxi | sedan | car | 5200 | 9 | 24 | 8.5 | 10 | 1100 | 220 | .85 | ffcf33 | 222222 | People keep getting in.
+City Bus, Borrowed | bus | car | 26000 | 25 | 19 | 5 | 9.5 | 5200 | 3000 | .93 | d0453e | ffffff | Technically on route.
+Skiff | boat | boat | 2600 | 6 | 13 | 5 | 4 | 320 | 420 | .8 | 3f7fd0 | f4f1ea | Shortest way to anywhere wet.
+Speedboat | boat | boat | 9800 | 16 | 24 | 10 | 5 | 380 | 420 | .82 | ff4f6d | ffffff | The harbour master knows you now.
+Amphibious Jeep | jeep | amphib | 14500 | 20 | 20 | 8.5 | 10 | 1100 | 360 | .85 | 2fc6b0 | ffd34d | Confuses ducks.
+Amphibious Van | van | amphib | 21000 | 23 | 18 | 7 | 9 | 1300 | 650 | .88 | 6fd3c0 | ff8a3c | Vanfloat.
+Hoverboard | hoverboard | hover | 11000 | 18 | 17 | 9 | 5 | 9 | 40 | .7 | 8a63ff | 4fe0c0 | Finally, the future. No refunds.
+Hoverboard Pro | hoverboard | hover | 23000 | 26 | 23 | 12 | 6 | 9 | 60 | .8 | f2c14e | ff4f9a | The future, but shinier.
+Hover Sled | trailer | hover | 27000 | 28 | 16 | 7 | 5 | 160 | 900 | .9 | 4fe0c0 | 3a3a44 | Carries sofas over water.
+Heavy Lift Drone | drone | drone | 16000 | 19 | 18 | 8 | 5 | 60 | 90 | .85 | ffb03a | 2a2f3a | You hang underneath. It's fine.
+Swarm Drone | drone | drone | 34000 | 30 | 23 | 11 | 6 | 60 | 200 | .9 | 4fe0c0 | ffffff | Hums the company jingle.
+Rooftop Glider | umbrella | glider | 2200 | 7 | 19 | 4 | 3 | 14 | 25 | .7 | ff7a59 | fff3dc | Gravity, negotiated.
+Carbon Glider | umbrella | glider | 9000 | 17 | 26 | 6 | 4 | 12 | 40 | .8 | 2a2f3a | 4fe0c0 | Gravity, out-lawyered.
+Jetpack, Refurbished | jetpack | jet | 19000 | 22 | 20 | 12 | 4 | 30 | 45 | .7 | c9d3dc | d0453e | Previous owner still up there.
+Jetpack, New | jetpack | jet | 42000 | 32 | 28 | 16 | 5 | 26 | 80 | .85 | f2c14e | 2a2f3a | Comes with eyebrows.
+Cargo Robot | cargo_bot | bot | 12000 | 16 | 12 | 6 | 9 | 120 | 260 | .95 | 58d68d | f5f5f5 | Rides like a very polite horse.
+Cargo Robot XL | cargo_bot | bot | 28000 | 27 | 15 | 7.5 | 10 | 200 | 700 | .97 | ff8a3c | f5f5f5 | A politer, wider horse.
+Parcel Plane | drone | plane | 48000 | 31 | 34 | 11 | 6 | 220 | 260 | .85 | 4f8ff0 | ffffff | Runway sold separately.
+Cargo Aircraft | jetpack | plane | 90000 | 36 | 40 | 13 | 7 | 400 | 900 | .9 | d0453e | ffd34d | Two rockets and paperwork.
+Jet Shopping Cart | shopping_cart | jet | 30000 | 29 | 30 | 18 | 6 | 40 | 150 | .75 | ff4f6d | f2c14e | All four wheels now agree.
+Jet Bathtub | p_bathtub | hover | 38000 | 33 | 26 | 13 | 6 | 80 | 260 | .85 | fdfbf6 | f2c14e | Rub-a-dub at mach-ish.
+Autonomous Sofa | p_sofa | bot | 33000 | 31 | 17 | 8 | 9 | 90 | 420 | .97 | 8a63c9 | 3e2a1a | Deliver in comfort.
+Rocket Toilet | p_toilet | hover | 60000 | 37 | 31 | 17 | 6 | 60 | 120 | .8 | f2c94c | ffffff | Flushes at apogee.
+Moon Buggy | jeep | car | 52000 | 34 | 27 | 14 | 13 | 700 | 600 | .9 | e8e4d8 | f2c14e | Ignores half the gravity.
+Mobile Depot | bus | bot | 120000 | 40 | 22 | 8 | 11 | 6000 | 6000 | .98 | ffb03a | 2a3f4a | Your office, now with horn.
+The Frankenwagen | hand_cart | car | 1200 | 5 | 14 | 6 | 8 | 300 | 300 | .75 | ffb03a | 4fe0c0 | Built by you. Blame accordingly.

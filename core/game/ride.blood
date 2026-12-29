@@ -1,0 +1,156 @@
+/// Everything with a seat, a strap or a suspicious amount of thrust.
+namespace dod
+
+priv fn wh(mut w: World, i: u64, x: f32, y: f32, z: f32, r: f32, steer: f32, mesh: u32, wide: f32 = 1.0) { w.wheels[i] = Wheel { at: v3(x, y, z), r: r, steer: steer, mesh: mesh, wide: wide }; if w.ride.nw < i.to_u32() + 1 { w.ride.nw = i.to_u32() + 1 } }
+priv fn four(mut w: World, x: f32, y: f32, zf: f32, zr: f32, r: f32, mesh: u32, wide: f32 = 1.0) { wh(mut w, 0, 0.0 - x, y, zf, r, 1.0, mesh, wide); wh(mut w, 1, x, y, zf, r, 1.0, mesh, wide); wh(mut w, 2, 0.0 - x, y, zr, r, 0.0, mesh, wide); wh(mut w, 3, x, y, zr, r, 0.0, mesh, wide) }
+priv fn sh(mut w: World, mut n: u64, x: f32, y: f32, z: f32, hx: f32, hy: f32, hz: f32) { w.phys.shapes[RIDE_BODY * PER + n] = Shape { c: v3(x, y, z), h: v3(hx, hy, hz) }; n = n + 1 }
+/// Sum of installed part stats, in percent.
+pub fn part_sum(w: World, k: u64) -> f32 { let t: f32 = 0.0; for s in 0..8u64 { let p = w.prog.parts[w.prog.plan.to_u64() * 8 + s].to_u64(); t = t + PART_STAT[(s * PARTS_PER.to_u64() + p) * 6 + k] }; t }
+pub const FRANKEN: u32 = 51
+/// Bring a vehicle into the world at `at`.
+pub fn summon(mut w: World, id: u32, at: V3, yaw: f32) {
+    if w.ride.live != 0 { for i in 0..PARCELS { if w.parcels[i].state == P_LOADED { w.phys.grips[i].on = 0; w.parcels[i].state = P_LOOSE; w.phys.bodies[body_of(i)].group = 0 } } }
+    let k = id.to_u64(); let kind = RIDE_KIND[k]; let mesh = RIDE_MESH[k]; let human = kind <= K_BIKE || kind == K_CART
+    let m = boost(w, if human { U_PEDAL } else { U_MOTOR })
+    w.ride = Ride { id: id, live: 1, kind: kind, speed: RIDE_SPEED[k] * (1.0 + (m - 1.0) * 0.8) * (if human { 1.4f32 } else { 1.12f32 }), accel: RIDE_ACCEL[k] * m * (if human { 1.55f32 } else { 1.15f32 }), grip: RIDE_GRIP[k] * boost(w, U_TYRE), cap: RIDE_CARGO[k] + up(w, U_TOW), stab: RIDE_STAB[k], kg: RIDE_KG[k] }
+    if id == FRANKEN { w.ride.speed = 14.0 * fmax(0.35, 1.0 + part_sum(w, 0) * 0.008); w.ride.accel = 7.0 * fmax(0.35, 1.0 + part_sum(w, 1) * 0.009); w.ride.grip = 8.0 * fmax(0.35, 1.0 + part_sum(w, 2) * 0.007); w.ride.kg = 260.0 * fmax(0.4, 1.0 + part_sum(w, 3) * 0.006); w.ride.cap = 260.0 * fmax(0.3, 1.0 + part_sum(w, 4) * 0.012) + up(w, U_TOW); w.ride.stab = clamp(0.62 + part_sum(w, 5) * 0.0035, 0.3, 1.1) }
+    let n: u64 = 0; for i in 0..6u64 { w.wheels[i] = Wheel {} }
+    if id == FRANKEN { let r: f32 = 0.34; four(mut w, 0.62, 0.40, -0.95, 0.95, r, M_CAR_WHEEL, 1.1); sh(mut w, mut n, 0.0, 0.62, 0.0, 0.60, 0.14, 1.25); sh(mut w, mut n, 0.0, 0.95, -0.95, 0.5, 0.24, 0.12); w.ride.seat = v3(0.0, 0.82, -0.42); w.ride.deck = v3(0.0, 0.80, 0.62); w.ride.deck_h = v3(0.62, 1.5, 0.62) }
+    else if mesh == M_BICYCLE { wh(mut w, 0, 0.0, 0.345, -0.52, 0.345, 1.0, M_BIKE_WHEEL); wh(mut w, 1, 0.0, 0.345, 0.52, 0.345, 0.0, M_BIKE_WHEEL); sh(mut w, mut n, 0.0, 0.62, 0.02, 0.06, 0.20, 0.50); sh(mut w, mut n, 0.0, 1.0, -0.36, 0.26, 0.04, 0.06); w.ride.seat = v3(0.0, 0.94, 0.22); w.ride.deck = v3(0.0, 0.775, 0.60); w.ride.deck_h = v3(0.20, 0.9, 0.24); w.ride.base = 1.05 }
+    else if mesh == M_CARGO_BIKE { wh(mut w, 0, -0.33, 0.345, -1.08, 0.345, 1.0, M_BIKE_WHEEL); wh(mut w, 1, 0.33, 0.345, -1.08, 0.345, 1.0, M_BIKE_WHEEL); wh(mut w, 2, 0.0, 0.345, 0.52, 0.345, 0.0, M_BIKE_WHEEL); sh(mut w, mut n, 0.0, 0.62, 0.12, 0.06, 0.20, 0.5); sh(mut w, mut n, 0.0, 0.36, -1.08, 0.28, 0.06, 0.46); w.ride.seat = v3(0.0, 0.94, 0.22); w.ride.deck = v3(0.0, 0.40, -1.08); w.ride.deck_h = v3(0.30, 1.1, 0.44); w.ride.base = 1.6 }
+    else if mesh == M_SKATEBOARD || mesh == M_HOVERBOARD { let y: f32 = if kind == K_HOVER { 0.10 } else { 0.05 }; four(mut w, 0.12, y, -0.28, 0.28, if kind == K_HOVER { 0.12 } else { 0.05 }, if kind == K_HOVER { 0 } else { M_CASTER }, 0.8); sh(mut w, mut n, 0.0, 0.12, 0.0, 0.10, 0.03, 0.38); w.ride.seat = v3(0.0, 0.17, 0.0); w.ride.base = 0.6 }
+    else if mesh == M_SKATE { four(mut w, 0.12, 0.05, -0.16, 0.16, 0.05, 0); sh(mut w, mut n, 0.0, 0.13, 0.0, 0.14, 0.05, 0.18); w.ride.seat = v3(0.0, 0.10, 0.0); w.ride.base = 0.5 }
+    else if mesh == M_KICK_SCOOTER { wh(mut w, 0, 0.0, 0.10, -0.42, 0.10, 1.0, M_CASTER, 1.6); wh(mut w, 1, 0.0, 0.10, 0.46, 0.10, 0.0, M_CASTER, 1.6); sh(mut w, mut n, 0.0, 0.16, 0.05, 0.08, 0.04, 0.42); sh(mut w, mut n, 0.0, 0.7, -0.40, 0.2, 0.30, 0.04); w.ride.seat = v3(0.0, 0.20, 0.10); w.ride.base = 0.9 }
+    else if mesh == M_SHOPPING_CART { four(mut w, 0.22, 0.06, -0.40, 0.38, 0.06, M_CASTER); sh(mut w, mut n, 0.0, 0.42, -0.04, 0.25, 0.02, 0.44); sh(mut w, mut n, -0.27, 0.68, -0.04, 0.02, 0.26, 0.45); sh(mut w, mut n, 0.27, 0.68, -0.04, 0.02, 0.26, 0.45); sh(mut w, mut n, 0.0, 0.68, -0.48, 0.27, 0.26, 0.02); sh(mut w, mut n, 0.0, 0.70, 0.42, 0.27, 0.28, 0.02); w.ride.seat = v3(0.0, 0.0, 0.92); w.ride.deck = v3(0.0, 0.45, -0.04); w.ride.deck_h = v3(0.24, 1.6, 0.40); w.ride.base = 0.8 }
+    else if mesh == M_HAND_CART { four(mut w, 0.34, 0.12, -0.55, 0.45, 0.12, M_CASTER, 2.0); sh(mut w, mut n, 0.0, 0.33, -0.12, 0.44, 0.05, 0.66); sh(mut w, mut n, 0.0, 0.70, 0.62, 0.40, 0.30, 0.03); w.ride.seat = v3(0.0, 0.0, 1.22); w.ride.deck = v3(0.0, 0.39, -0.12); w.ride.deck_h = v3(0.44, 2.2, 0.62); w.ride.base = 1.0 }
+    else if mesh == M_MOPED || mesh == M_MOTORBIKE { let big = mesh == M_MOTORBIKE; let r: f32 = if big { 0.30 } else { 0.247 }; wh(mut w, 0, 0.0, r, if big { -0.74 } else { -0.62 }, r, 1.0, M_FAT_WHEEL, r / 0.247); wh(mut w, 1, 0.0, r, if big { 0.66 } else { 0.62 }, r, 0.0, M_FAT_WHEEL, r / 0.247); sh(mut w, mut n, 0.0, 0.58, 0.05, 0.14, 0.24, 0.62); sh(mut w, mut n, 0.0, 1.02, -0.36, 0.30, 0.05, 0.06); w.ride.seat = v3(0.0, if big { 0.84 } else { 0.80 }, 0.22); w.ride.deck = v3(0.0, if big { 1.0 } else { 0.845 }, if big { 0.70 } else { 0.77 }); w.ride.deck_h = v3(0.24, 1.0, 0.26); w.ride.base = 1.3 }
+    else if mesh == M_VAN { four(mut w, 0.94, 0.36, -1.55, 1.75, 0.34, M_CAR_WHEEL, 1.15); sh(mut w, mut n, 0.0, 0.50, 0.1, 1.0, 0.10, 2.5); sh(mut w, mut n, 0.0, 0.95, -1.75, 0.98, 0.42, 0.72); sh(mut w, mut n, 0.0, 1.62, -1.05, 0.92, 0.42, 0.35); sh(mut w, mut n, -0.90, 1.35, 1.2, 0.05, 0.75, 1.40); sh(mut w, mut n, 0.90, 1.35, 1.2, 0.05, 0.75, 1.40); sh(mut w, mut n, 0.0, 2.10, 1.0, 0.94, 0.05, 1.6); w.ride.seat = v3(-0.40, 0.82, -0.90); w.ride.deck = v3(0.0, 0.63, 1.30); w.ride.deck_h = v3(0.80, 1.30, 1.22); w.ride.base = 3.2 }
+    else if mesh == M_TRUCK { four(mut w, 0.96, 0.42, -2.25, 1.35, 0.42, M_CAR_WHEEL, 1.24); wh(mut w, 4, -0.96, 0.42, 2.25, 0.42, 0.0, M_CAR_WHEEL, 1.24); wh(mut w, 5, 0.96, 0.42, 2.25, 0.42, 0.0, M_CAR_WHEEL, 1.24); sh(mut w, mut n, 0.0, 0.80, 0.0, 1.05, 0.14, 3.0); sh(mut w, mut n, 0.0, 1.75, -2.15, 1.05, 0.95, 0.95); sh(mut w, mut n, -1.08, 1.16, 1.0, 0.04, 0.22, 2.0); sh(mut w, mut n, 1.08, 1.16, 1.0, 0.04, 0.22, 2.0); sh(mut w, mut n, 0.0, 1.16, 3.03, 1.05, 0.22, 0.04); w.ride.seat = v3(-0.45, 1.30, -1.95); w.ride.deck = v3(0.0, 0.95, 0.95); w.ride.deck_h = v3(1.04, 3.2, 2.0); w.ride.base = 4.2 }
+    else if mesh == M_GOLF_CART { four(mut w, 0.52, 0.25, -0.85, 0.80, 0.25, M_FAT_WHEEL, 1.0); sh(mut w, mut n, 0.0, 0.50, 0.0, 0.60, 0.14, 1.25); sh(mut w, mut n, 0.0, 1.92, 0.0, 0.62, 0.05, 0.85); w.ride.seat = v3(-0.26, 0.86, 0.12); w.ride.deck = v3(0.0, 0.70, 0.95); w.ride.deck_h = v3(0.56, 1.3, 0.34); w.ride.base = 1.7 }
+    else if mesh == M_JEEP { let r: f32 = 0.42; four(mut w, 0.92, r, -1.26, 1.26, r, M_CAR_WHEEL, 1.24); sh(mut w, mut n, 0.0, 0.84, 0.0, 0.84, 0.20, 1.85); sh(mut w, mut n, 0.0, 1.5, -0.55, 0.74, 0.32, 0.05); w.ride.seat = v3(-0.38, 0.98, 0.22); w.ride.deck = v3(0.0, 0.98, 1.25); w.ride.deck_h = v3(0.74, 1.6, 0.58); w.ride.base = 2.5 }
+    else if mesh == M_BOAT { four(mut w, 0.7, 0.12, -1.7, 2.2, 0.2, 0); sh(mut w, mut n, 0.0, 0.25, 0.3, 0.90, 0.40, 2.3); sh(mut w, mut n, 0.0, 0.32, -2.2, 0.45, 0.32, 0.45); w.ride.seat = v3(0.0, 0.62, 0.55); w.ride.deck = v3(0.0, 0.40, -0.85); w.ride.deck_h = v3(0.66, 1.6, 0.75); w.ride.base = 3.6 }
+    else if mesh == M_SEDAN || mesh == M_HATCH { let sed = mesh == M_SEDAN; four(mut w, if sed { 0.83 } else { 0.72 }, 0.34, if sed { -1.32 } else { -1.1 }, if sed { 1.34 } else { 1.1 }, 0.36, M_CAR_WHEEL, 1.08); let l: f32 = if sed { 2.12 } else { 1.68 }; sh(mut w, mut n, 0.0, 0.62, 0.0, 0.82, 0.26, l); sh(mut w, mut n, 0.0, 1.16, 0.15, 0.68, 0.30, l * 0.46); w.ride.seat = v3(-0.34, 0.52, 0.05); w.ride.deck = v3(0.0, 1.48, 0.15); w.ride.deck_h = v3(0.62, 1.4, 0.85); w.ride.base = 2.6 }
+    else if mesh == M_BUS { four(mut w, 1.06, 0.50, -2.85, 2.85, 0.52, M_CAR_WHEEL, 1.55); sh(mut w, mut n, 0.0, 1.70, 0.0, 1.20, 1.30, 4.55); w.ride.seat = v3(-0.7, 1.0, -3.7); w.ride.deck = v3(0.0, 3.05, 0.0); w.ride.deck_h = v3(1.1, 2.4, 4.2); w.ride.base = 5.6 }
+    else if mesh == M_TRAILER { four(mut w, 0.6, 0.30, -0.8, 0.8, 0.2, 0); sh(mut w, mut n, 0.0, 0.46, 0.0, 0.66, 0.06, 0.96); w.ride.seat = v3(0.0, 0.5, -0.62); w.ride.deck = v3(0.0, 0.50, 0.25); w.ride.deck_h = v3(0.60, 1.8, 0.66); w.ride.base = 1.5 }
+    else if mesh == M_CARGO_BOT { four(mut w, 0.36, 0.17, -0.38, 0.38, 0.17, M_CASTER, 2.8); sh(mut w, mut n, 0.0, 0.46, 0.0, 0.36, 0.24, 0.50); w.ride.seat = v3(0.0, 0.74, -0.18); w.ride.deck = v3(0.0, 0.72, 0.22); w.ride.deck_h = v3(0.34, 1.6, 0.27); w.ride.base = 1.0 }
+    else if mesh == M_DRONE { sh(mut w, mut n, 0.0, 0.0, 0.0, 0.50, 0.10, 0.50); w.ride.seat = v3(0.0, -1.95, 0.0); w.ride.deck = v3(0.0, 0.14, 0.0); w.ride.deck_h = v3(0.44, 1.2, 0.44); if kind == K_PLANE { w.ride.seat = v3(0.0, -0.9, 0.0) } }
+    else if mesh == M_UMBRELLA { sh(mut w, mut n, 0.0, 0.2, 0.0, 0.9, 0.12, 0.9); w.ride.seat = v3(0.0, -1.9, 0.0) }
+    else if mesh == M_JETPACK { sh(mut w, mut n, 0.0, 0.0, 0.2, 0.25, 0.30, 0.15); w.ride.seat = v3(0.0, -1.1, 0.0); if kind == K_PLANE { w.ride.deck = v3(0.0, 0.5, 0.5); w.ride.deck_h = v3(0.5, 1.4, 0.7) } }
+    else { let hb = mesh.to_u64() * 3; let h = v3(MESH_HALF[hb], MESH_HALF[hb + 1], MESH_HALF[hb + 2]); four(mut w, h.x * 0.7, 0.2, 0.0 - h.z * 0.7, h.z * 0.7, 0.2, if kind == K_BOT { M_CASTER } else { 0 }, 2.0); sh(mut w, mut n, 0.0, 0.22 + h.y * 0.6, 0.0, h.x * 0.92, h.y * 0.5, h.z * 0.92); w.ride.seat = v3(0.0, 0.24 + h.y * (if mesh == M_P_BATHTUB { 0.15f32 } else { 1.05f32 }), 0.0); w.ride.deck = v3(h.x * 0.45, 0.24 + h.y * 1.1, 0.1); w.ride.deck_h = v3(h.x * 0.5, 1.4, h.z * 0.7); w.ride.base = h.z * 1.6 }
+    let low = if kind == K_CAR || kind == K_AMPHIB || kind == K_BOAT || kind == K_CART { -0.28 } else { -0.10 }
+    let g = ground(at.x, at.z); let y = if (kind == K_BOAT) || g < WATER { fmax(at.y, WATER + 0.3) } else { fmax(at.y, g) + 0.35 }
+    make_body(mut w.phys, RIDE_BODY, n, w.ride.kg, v3(at.x, y, at.z), q_yaw(yaw), v3(0.0, low * w.ride.stab, 0.0))
+    w.phys.bodies[RIDE_BODY].dry = if kind == K_BOAT || kind == K_AMPHIB || kind == K_HOVER { 1 } else { 0 }
+    w.phys.bodies[RIDE_BODY].group = 1; w.phys.bodies[RIDE_BODY].fric = 0.35; w.phys.bodies[RIDE_BODY].rest = 0.12; w.phys.bodies[RIDE_BODY].spin = 0.9
+    w.ride.pp = w.phys.bodies[RIDE_BODY].p; w.ride.pq = q_yaw(yaw); w.prog.last_ride = id
+    let p = v3(at.x, y, at.z); burst(mut w, p.add(v3(0.0, 0.4, 0.0)), 22, 3.0, 0.7, 0.22, hex(16777215), 0); sfx(mut w, X_POP, p, 0.8, 0.8)
+}
+pub fn flies(k: u32) -> bool { k == K_DRONE || k == K_JET || k == K_PLANE || k == K_GLIDER }
+/// Worn or stood upon: hands stay free for parcels.
+pub fn loose_hands(k: u32) -> bool { k == K_SKATES || k == K_BOARD || k == K_HOVER || k == K_JET || k == K_BOT }
+pub fn ride_reach(w: World) -> bool { w.ride.live != 0 && w.ride.on == 0 && { let b = w.phys.bodies[RIDE_BODY]; { let l = b.m.loc(w.hero.p.sub(b.p)); fmax(fabs(l.x) - 0.7, fabs(l.z) - w.ride.base * 0.75 - 0.7) < 1.95 } && fabs(b.p.y - w.hero.p.y - 0.6) < 2.6 } }
+pub fn mount(mut w: World) {
+    if !ride_reach(w) { return }
+    if w.hero.state == H_TUMBLE || w.hero.state == H_PATH { return }
+    if !loose_hands(w.ride.kind) { while w.nhold > 0 { let i = w.hold[(w.nhold - 1).to_u64()].to_u64(); if w.ride.deck_h.x <= 0.0 || !load(mut w, i) { note(mut w, N_TEXT, 12); return } } }
+    if w.ride.kind == K_GLIDER { let f = dir(w.hero.yaw); w.phys.bodies[RIDE_BODY].q = q_yaw(w.hero.yaw); w.phys.bodies[RIDE_BODY].p = w.hero.p.add(v3(0.0, 2.6, 0.0)); w.phys.bodies[RIDE_BODY].v = f.mul(9.0 + w.hero.v.len()).add(v3(0.0, 8.0, 0.0)); w.ride.air = 0.0 }
+    w.ride.on = 1; w.hero.state = H_RIDE; w.hero.t = 0.0; w.hero.spin = 0.0; w.hero.spin_v = 0.0; w.ride.fuel = 1.0; wake(mut w.phys.bodies[RIDE_BODY]); sfx(mut w, X_GRAB, w.hero.p, 0.6, 0.9)
+    let b = w.phys.bodies[RIDE_BODY]; if b.m.b.y < 0.5 { let y = yaw_of(b.m.c.neg()); w.phys.bodies[RIDE_BODY].q = q_yaw(y); w.phys.bodies[RIDE_BODY].p.y = b.p.y + 0.6; w.phys.bodies[RIDE_BODY].w = V3 {} }
+}
+pub fn dismount(mut w: World) {
+    let b = w.phys.bodies[RIDE_BODY]; w.ride.on = 0; let side = b.m.a.flat().unit(); let p = b.p.add(side.mul(-0.75 - (if w.ride.kind == K_CAR || w.ride.kind == K_AMPHIB || w.ride.kind == K_BOAT { 0.7f32 } else { 0.0f32 }))); let y = if flies(w.ride.kind) || w.ride.kind == K_BOAT { b.p.y + (if w.ride.kind == K_BOAT { 0.8f32 } else { -1.6f32 }) } else { b.p.y - 0.2 }
+    let best_p = p; for k in 0..4u64 { let q = if k == 0 { p } else if k == 1 { b.p.add(side.mul(1.4)) } else if k == 2 { b.p.add(b.m.c.flat().unit().mul(1.8)) } else { b.p.add(v3(0.0, 1.6, 0.0)) }; let hit = Hit {}; if push_out(w.phys, v3(q.x, y + 0.9, q.z), 0.3, mut hit).len2() < 0.001 { best_p = q; break } }
+    let g = ground(best_p.x, best_p.z); w.hero.p = v3(best_p.x, fmax(y - 0.3, if g > -7.5 { g } else { y - 0.3 }), best_p.z); w.hero.v = b.v.mul(0.8); w.hero.state = H_AIR; w.hero.t = 0.0; w.hero.air = 0.0; w.hero.top = w.hero.p.y; w.hero.coyote = 0.15; w.hero.pp = w.hero.p; w.hero.yaw = yaw_of(b.m.c.neg())
+    if b.v.len() > 11.0 { let v = b.v.mul(0.9).add(v3(0.0, 2.0, 0.0)); tumble(mut w, v, 6.0) }
+}
+priv fn throttle(w: World) -> f32 { let kick: f32 = if w.input.held & B_SPRINT != 0 { 1.28 } else { 1.0 }; w.input.my * kick }
+/// One step of vehicle control, before the solver runs.
+pub fn step_ride(mut w: World, dt: f32) {
+    if w.ride.live == 0 { return }
+    w.ride.pp = w.phys.bodies[RIDE_BODY].p; w.ride.pq = w.phys.bodies[RIDE_BODY].q; w.ride.cool = fmax(0.0, w.ride.cool - dt); w.ride.cheer = fmax(0.0, w.ride.cheer - dt)
+    let on = w.ride.on != 0; let kind = w.ride.kind; let b = w.phys.bodies[RIDE_BODY]
+    let mass = 1.0 / b.im; let fwd = b.m.c.neg(); let right = b.m.a; let ub = b.m.b; let inp = w.input; let over = fmax(0.0, w.ride.load - w.ride.cap) / fmax(20.0, w.ride.cap); let heavy = 1.0 / (1.0 + w.ride.load / (w.ride.kg + (if kind <= K_CART { 90.0f32 } else { 0.0f32 }) + w.ride.cap) * 0.6 + over * 1.5)
+    let th = if on { throttle(w) } else { 0.0 }; let st = if on { 0.0 - inp.mx } else { 0.0 }; w.ride.steer = ease(w.ride.steer, st, 9.0, dt); let brake = on && inp.held & B_CROUCH != 0; let hop = on && inp.press & B_JUMP != 0
+    if on { wake(mut w.phys.bodies[RIDE_BODY]); let sp = b.v.len(); best(mut w, S_TOPSPEED, sp); bump(mut w, S_DISTANCE, sp * dt * 0.001); w.prog.stat[0] = w.prog.stat[0] }
+    if on && flies(kind) { fly(mut w, dt, th, heavy); seat(mut w, dt); return }
+    // Wheels.
+    let touch: f32 = 0.0; let nrm = V3 {}; let wet = kind == K_BOAT || kind == K_AMPHIB || kind == K_HOVER; let float = false; let n = w.ride.nw.to_u64(); let hover = kind == K_HOVER; let hz: f32 = if kind == K_CAR || kind == K_AMPHIB { 1.9 } else if hover { 1.7 } else { 3.2 }; let om = hz * 6.283; let base_v = V3 {}; let soft = kind == K_CAR || kind == K_AMPHIB
+    let rest: f32 = if soft { 0.24 } else if hover { 0.42 } else { 0.07 }
+    for i in 0..n {
+        let wl = w.wheels[i]; let hub = b.p.add(b.m.rot(wl.at.add(b.off))); let top = hub.mad(ub, 0.42); let len = 0.42 + wl.r + rest; let hit = if b.asleep != 0 && !on { Hit { t: len } } else { ray(w.phys, top, ub.neg(), len, 0, 0) }
+        let d = hit.t; let k = hit.kind; let hn = hit.n
+        if wet { let wy = WATER + (top.y - WATER) * 0.0; let t = (top.y - wy) / fmax(ub.y, 0.2); if top.z > QUAY && t < d && t > -1.5 && (k == HIT_NONE || t < d) { d = fmax(t, 0.0); k = HIT_GROUND; hn = v3(0.0, 1.0, 0.0); float = true } }
+        w.wheels[i].on = 0
+        if k != HIT_NONE && ub.dot(hn) > 0.25 {
+            w.wheels[i].on = 1; let comp = len - d; let arm = hub.sub(b.p); let cur = w.phys.bodies[RIDE_BODY]; let gv = if hit.kind == HIT_KIN && k == HIT_KIN { w.phys.kins[hit.id.to_u64()].vel } else { V3 {} }; base_v = base_v.add(gv); let vz = cur.vel_at(arm).sub(gv).dot(hn); let mw = (mass + w.ride.load) / n.to_f32(); let sag = 18.0 / (om * om)
+            let f = clamp(mw * om * om * (comp - rest + sag) - mw * 2.0 * (if soft { 0.34f32 } else { 0.5f32 }) * om * vz, 0.0, mw * 160.0); push(mut w.phys.bodies[RIDE_BODY], arm, hn.mul(f * dt)); touch = touch + 1.0; nrm = nrm.add(hn); w.wheels[i].comp = ease(wl.comp, comp - rest, 25.0, dt)
+            if hit.tag & TAG_BOUNCE != 0 && hit.kind == HIT_SOLID && vz < -1.0 { w.phys.bodies[RIDE_BODY].v = w.phys.bodies[RIDE_BODY].v.add(hn.mul(0.0 - vz * 0.8 / n.to_f32() + 1.0)); if i == 0 { sfx(mut w, X_BOING, hub, 0.8, 0.7) } }
+        } else { w.wheels[i].comp = ease(wl.comp, 0.0 - rest * 0.5, 12.0, dt) }
+        w.wheels[i].spin = wl.spin + (if touch > 0.0 { w.ride.fwd } else { th * 14.0 }) / fmax(wl.r, 0.05) * dt
+    }
+    let c = if n > 0 { touch / n.to_f32() } else { 0.0 }; w.ride.contact = c; b = w.phys.bodies[RIDE_BODY]
+    let gn = if touch > 0.0 { nrm.unit() } else { v3(0.0, 1.0, 0.0) }; if touch > 0.0 { base_v = base_v.mul(1.0 / touch) }
+    let ff = fwd.mad(gn, 0.0 - fwd.dot(gn)).unit(); let rr = ff.cross(gn); let rv = b.v.sub(base_v); let vf = rv.dot(ff); let vr = rv.dot(rr); w.ride.fwd = vf
+    if c > 0.0 {
+        w.ride.air = 0.0; let slick = if kind == K_HOVER { 1.0 } else { w.phys.slick }; let top_v = w.ride.speed * heavy * (if inp.held & B_SPRINT != 0 { 1.12f32 } else { 1.0f32 }) * (if kind == K_BOAT && !float { 0.12f32 } else if kind == K_AMPHIB && float { 0.7f32 } else { 1.0f32 }); let a = w.ride.accel * heavy * fmin(1.0, 0.35 + slick); let dv: f32 = 0.0
+        if th > 0.02 { dv = if vf < top_v { a * th * fmax(0.12, 1.0 - vf / top_v) } else { 0.0 } } else if th < -0.02 { dv = if vf > 0.5 { 0.0 - 13.0 * boost(w, U_BRAKE) * slick } else if vf > 0.0 - top_v * 0.32 { a * 0.6 * th } else { 0.0 } }
+        let hand = brake && kind != K_BOAT; if hand { dv = dv - sgn(vf) * fmin(fabs(vf) / dt, 7.0 * boost(w, U_BRAKE) * slick) }
+        let roll: f32 = if !on { if fabs(vf) < 0.7 && fabs(gn.y) > 0.9 { 9.0 } else { 0.9 } } else if kind <= K_BIKE || kind == K_CART { 0.18 } else { 0.28 }; dv = dv - sgn(vf) * fmin(fabs(vf) / dt, roll + vf * vf * 0.0012)
+        let gripv = w.ride.grip * 2.1 * slick * c * (if hand { 0.30f32 } else { 1.0f32 }) * (if kind == K_BOAT || (kind == K_AMPHIB && float) { 0.35f32 } else { 1.0f32 }); let side = clamp(0.0 - vr / dt * 0.45, 0.0 - gripv, gripv)
+        w.phys.bodies[RIDE_BODY].v = b.v.mad(ff, dv * dt * c).mad(rr, side * dt); w.ride.skid = ease(w.ride.skid, sat((fabs(vr) - 1.6) * 0.3), 8.0, dt); if w.ride.skid > 0.25 && !float && w.tick % 3 == 0 { let p = b.p.sub(v3(0.0, 0.3, 0.0)).mad(fwd, -0.9); puff(mut w, p, v3(0.0, 0.7, 0.0), 0.8, 0.3, hex(14737632), 0); if w.tick % 12 == 0 { sfx(mut w, X_SKID, p, w.ride.skid * 0.5, 1.0) } }
+        if float && fabs(vf) > 3.0 && w.tick % 2 == 0 { let p = b.p.mad(fwd, 0.0 - w.ride.base * 0.6); puff(mut w, v3(p.x, WATER + 0.1, p.z), v3(rnd(w.tick, 1) * 3.0 - 1.5, 2.0 + vf * 0.12, rnd(w.tick, 2) * 3.0 - 1.5), 0.7, 0.24, hex(16777215), 1) }
+        // Steering: aim for a yaw rate the tyres can afford.
+        let lock: f32 = if kind == K_CAR || kind == K_AMPHIB { 0.62 } else if kind == K_BOAT { 0.5 } else if kind == K_CART { 0.9 } else { 0.72 }; let cap = clamp(gripv * 1.4 / fmax(fabs(vf), 2.0), 0.0, 3.4); let want = clamp(vf * (w.ride.steer * lock).tan() / w.ride.base, 0.0 - cap, cap) * (if hand { 1.5f32 } else { 1.0f32 }) + (if (kind == K_BOT || kind == K_HOVER || kind == K_CART || kind <= K_SKATES) && fabs(vf) < 3.0 { w.ride.steer * 2.0 } else { 0.0 })
+        let wy = w.phys.bodies[RIDE_BODY].w.dot(gn); let dw = (want - wy) * sat(dt * (if soft { 9.0f32 } else { 13.0f32 })) * c; w.phys.bodies[RIDE_BODY].w = w.phys.bodies[RIDE_BODY].w.mad(gn, dw)
+        if hop && !float { let j: f32 = if soft || kind == K_BOAT { 0.0 } else if kind == K_BOARD || kind == K_SKATES || kind == K_HOVER { 6.4 } else { 5.0 }; if j > 0.0 { w.phys.bodies[RIDE_BODY].v = w.phys.bodies[RIDE_BODY].v.mad(gn, j * heavy); sfx(mut w, X_JUMP, b.p, 0.7, 0.9) } else { sfx(mut w, X_HONK, b.p, 0.8, 1.0) } }
+        w.ride.spun = 0.0
+    } else {
+        w.ride.air = w.ride.air + dt; if on { bump(mut w, S_AIRTIME, dt) }
+        let pitch = if on { 0.0 - inp.my } else { 0.0 }; let ctl: f32 = if soft || kind == K_BOAT { 1.6 } else { 4.5 }; w.phys.bodies[RIDE_BODY].w = w.phys.bodies[RIDE_BODY].w.mad(right, (pitch * ctl) * dt).mad(ub, w.ride.steer * ctl * dt)
+        if on && inp.held & B_TRICK != 0 { w.phys.bodies[RIDE_BODY].w = w.phys.bodies[RIDE_BODY].w.mad(right, (if inp.my < -0.2 { 1.0f32 } else { -1.0f32 }) * 14.0 * dt).cap(8.0) }
+        let turn = w.phys.bodies[RIDE_BODY].w.dot(right) * dt; w.ride.spun = w.ride.spun + turn; if fabs(w.ride.spun) > 5.6 { let id = if w.ride.spun > 0.0 { MV_BACK_FLIP } else { MV_FRONT_FLIP }; w.ride.spun = 0.0; trick(mut w, id); bump(mut w, S_FLIPS, 1.0) }
+    }
+    // Staying upright is a team effort between physics and optimism.
+    let slim = kind == K_BIKE || kind == K_MOTO || kind == K_SCOOTER || kind == K_BOARD || kind == K_SKATES; let help = w.ride.stab * (1.0 + up(w, U_ANTIROLL) * 0.006); let cur = w.phys.bodies[RIDE_BODY]; let lean = if slim { clamp(w.ride.steer * fmin(fabs(vf), 14.0) * 0.045, -0.62, 0.62) } else { 0.0 }
+    if (on || !slim) || w.ride.contact > 0.4 {
+        let tgt = if c > 0.0 { gn } else { v3(0.0, 1.0, 0.0) }; let tu = tgt.mad(rr, 0.0 - lean).unit(); let e = ub.cross(tu); let roll_e = e.dot(fwd); let pitch_e = e.dot(right)
+        let k = if slim { if on { 260.0 + 110.0 * help } else { 300.0 } } else if c > 0.0 { 10.0 * help } else { 5.0 * help }; let kd: f32 = if slim { 30.0 } else { 3.2 }; let trick_ = inp.held & B_TRICK != 0 && c == 0.0
+        if !trick_ { w.phys.bodies[RIDE_BODY].w = cur.w.mad(fwd, (roll_e * k - cur.w.dot(fwd) * kd) * dt).mad(right, (pitch_e * (if c == 0.0 { if slim { 22.0f32 } else { 6.0f32 } } else { 0.0f32 }) - cur.w.dot(right) * (if c == 0.0 { 2.6f32 } else { 0.4f32 })) * dt) }
+    }
+    if on && ub.y < (if slim { 0.5f32 } else { 0.25f32 }) { w.ride.flipped = w.ride.flipped + dt; if w.ride.flipped > 0.6 { if slim && cur.v.len() > 6.0 { let v = cur.v.add(v3(0.0, 2.5, 0.0)); w.ride.on = 0; tumble(mut w, v, 5.0) } else if slim || w.ride.flipped > 1.6 || inp.press & B_JUMP != 0 { let y = yaw_of(fwd); w.phys.bodies[RIDE_BODY].q = q_yaw(y); w.phys.bodies[RIDE_BODY].p.y = cur.p.y + 1.0; w.phys.bodies[RIDE_BODY].w = V3 {}; w.phys.bodies[RIDE_BODY].v = V3 {}; w.ride.flipped = 0.0; trick(mut w, MV_STUMBLE_SAVE) } } } else { w.ride.flipped = 0.0 }
+    w.ride.crank = w.ride.crank + (if th > 0.05 && kind <= K_BIKE { fmax(vf, 2.0) } else { vf * 0.0 }) * dt * 1.6; w.ride.thrust = ease(w.ride.thrust, fabs(th), 6.0, dt)
+    if on { seat(mut w, dt) }
+}
+/// After the solver: crash checks.
+pub fn ride_hits(mut w: World) {
+    if w.ride.live == 0 { return }
+    let b = w.phys.bodies[RIDE_BODY]
+    if b.hit > 3.4 { sfx(mut w, X_CRASH, b.p, sat(b.hit * 0.06), 1.0); w.cam.shake = fmax(w.cam.shake, sat(b.hit * 0.05)); let p = b.p; burst(mut w, p, umin((b.hit * 1.5).to_u32(), 24), 4.0, 0.8, 0.09, hex(16764970), 4); if b.hit > 6.0 && w.ride.on != 0 { note(mut w, N_CLIP, 3, b.hit); w.drama = fmax(w.drama, 0.5) } }
+    let k = w.ride.kind; let limit = (if k == K_CAR || k == K_AMPHIB || k == K_BOT || k == K_BOAT { 19.0f32 } else if k == K_CART { 9.0f32 } else { 6.6f32 }) * (0.7 + w.ride.stab * 0.5) * (1.0 + w.assist)
+    if w.ride.on != 0 && b.hit > limit { let v = b.v.mul(0.5).add(w.ride.pq.rot(v3(0.0, 0.0, -1.0)).mul(fmin(b.hit * 0.7, 10.0))).add(v3(0.0, 4.5, 0.0)); w.ride.on = 0; tumble(mut w, v, 6.0); let fine = fmin(20.0, b.hit) * less(w, U_FINES); w.prog.cash = fmax64(0.0, w.prog.cash - fine.to_f64()) }
+}
+pub fn fmax64(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+priv fn fly(mut w: World, dt: f32, th: f32, heavy: f32) {
+    let k = w.ride.kind; let b = w.phys.bodies[RIDE_BODY]; let inp = w.input; let v = b.v; let fw = dir(inp.yaw); let rt = right_of(inp.yaw); let wish = fw.mul(inp.my).add(rt.mul(inp.mx)).cap(1.0); let rise = (if inp.held & B_JUMP != 0 { 1.0f32 } else { 0.0f32 }) - (if inp.held & B_CROUCH != 0 { 1.0f32 } else { 0.0f32 }); let s = w.ride.speed * heavy; let a = w.ride.accel * heavy; let gale = w.sky.wind.mul(0.25); w.ride.contact = 0.0; w.ride.air = w.ride.air + dt; bump(mut w, S_AIRTIME, dt)
+    let nv = v; let tilt_ = v3(0.0, 1.0, 0.0); let face = b.m.c.neg(); let low = ray(w.phys, b.p, v3(0.0, -1.0, 0.0), 3.0, 0, 0)
+    if b.p.z > QUAY && b.p.y - WATER < 3.0 && (low.kind == HIT_NONE || low.t > b.p.y - WATER) { low.kind = HIT_GROUND; low.t = b.p.y - WATER; low.n = v3(0.0, 1.0, 0.0) }
+    if k == K_DRONE { let want = wish.mul(s).add(v3(0.0, rise * s * 0.45, 0.0)).add(gale); nv = v.add(want.sub(v).cap(a * dt)).add(v3(0.0, 18.0 * dt, 0.0)); tilt_ = v3(wish.x * 0.35, 1.0, wish.z * 0.35).unit(); face = fw; if low.kind != HIT_NONE && low.t < 2.0 { nv.y = fmax(nv.y, (2.05 - low.t) * 4.0) } }
+    else if k == K_JET { let burn = inp.held & B_JUMP != 0 && w.ride.fuel > 0.0; w.ride.fuel = clamp(w.ride.fuel + (if burn { -0.16f32 } else { 0.10f32 }) * dt, 0.0, 1.0); w.ride.thrust = ease(w.ride.thrust, if burn { 1.0 } else { 0.15 }, 8.0, dt); let hv = v.flat(); let want = wish.mul(s); let dh = want.sub(hv).cap(a * dt * (if burn || low.kind == HIT_NONE { 1.0f32 } else { 1.4f32 })); nv = v.add(dh).add(v3(0.0, if burn { (18.0 + a * (1.0 - v.y / (s * 0.7))) * dt } else if v.y < -7.0 { 26.0 * dt } else { 0.0 }, 0.0)).add(gale.mul(dt)); tilt_ = v3(wish.x * 0.45, 1.0, wish.z * 0.45).unit(); face = fw; if low.kind != HIT_NONE && low.t < 1.15 { nv.y = fmax(nv.y, (1.18 - low.t) * 8.0) } }
+    else {
+        let glide = k == K_GLIDER; let sp = v.len(); let nose = w.cam.look; let f = v.add(nose.mul(4.0)).unit(); let turn = f.lerp(nose, sat(dt * (1.2 + sp * 0.05))).unit(); let push_ = if glide { 0.0 } else { a * fmax(0.0, th * (1.0 - sp / s)) }; let pull = -18.0 * dt * (1.0 - sat(sp / (if glide { 9.0f32 } else { 11.0f32 })) * (if glide { 0.93f32 } else { 1.0f32 })); let trade = 0.0 - turn.y * 13.0 * dt; let ns = fmax(0.0, sp + push_ * dt + trade - sp * sp * (if glide { 0.0016f32 } else { 0.0011f32 }) * dt); nv = turn.mul(ns).add(v3(0.0, pull, 0.0)).add(gale.mul(dt)); if !glide && inp.held & B_JUMP != 0 && low.kind != HIT_NONE { nv.y = fmax(nv.y, 9.0) } else if glide && inp.press & B_JUMP != 0 && low.kind != HIT_NONE { nv = v.flat().mul(0.5).add(nose.flat().unit().mul(11.0)).add(v3(0.0, 17.0, 0.0)); w.ride.air = -0.75; sfx(mut w, X_BOING, b.p, 0.8, 0.8) }; let sr = turn.flat().cross(face.flat().unit()).y; tilt_ = v3(0.0, 1.0, 0.0).add(right_of(yaw_of(turn)).mul(clamp(sr * 6.0, -0.8, 0.8))).unit(); face = turn; w.ride.thrust = ease(w.ride.thrust, th, 5.0, dt)
+        if glide && w.ride.air < 0.0 && w.ride.air > -0.74 { nv = v.add(v3(0.0, -9.0 * dt, 0.0)) }
+        let skim: f32 = if glide { 2.5 } else { 1.5 }; if low.kind != HIT_NONE && low.t < skim && nv.y < 0.0 { nv.y = fmax(nv.y, (skim - low.t) * 5.0); nv = nv.mul(1.0 - 0.9 * dt) }
+        if glide && low.kind != HIT_NONE && low.t < 1.9 && w.ride.air > 0.8 { w.ride.air = 0.0; dismount(mut w); return }
+    }
+    let q = q_look(face, tilt_); let e = q.mul(b.q.inv()).log(); w.phys.bodies[RIDE_BODY].v = nv.cap(46.0); w.phys.bodies[RIDE_BODY].w = e.mul(7.0); w.ride.fwd = nv.len(); w.phys.bodies[RIDE_BODY].touch = 0
+    if w.ride.thrust > 0.5 && (k == K_JET || k == K_PLANE) && w.tick % 2 == 0 { let at = b.p.add(b.m.rot(v3(if w.tick % 4 == 0 { 0.2 } else { -0.2 }, -0.45, 0.3))); puff(mut w, at, b.m.b.mul(-6.0).add(nv.mul(0.6)), 0.5, 0.26, hex(16757575), 5) }
+}
+/// Glue the rider to the seat.
+priv fn seat(mut w: World, dt: f32) {
+    if w.ride.on == 0 { return }
+    let b = w.phys.bodies[RIDE_BODY]; let k = w.ride.kind; let f = b.m.c.neg(); w.hero.v = b.v; w.hero.yaw = yaw_of(f); w.hero.base = V3 {}; w.hero.top = w.hero.p.y; w.hero.air = 0.0
+    let s = w.ride.seat
+    w.hero.p = if k == K_CART { let at = b.p.add(b.m.rot(v3(0.0, 0.0, s.z).add(b.off))); let g = ground(at.x, at.z); v3(at.x, if fabs(g - at.y) < 1.2 { g } else { at.y - 0.3 }, at.z) } else { b.p.add(b.m.rot(s.add(b.off))) }
+    w.hero.gait = w.hero.gait + w.ride.fwd * dt * (if k == K_CART { 1.25f32 } else { 0.8f32 })
+    if w.input.press & B_HORN != 0 { sfx(mut w, if k <= K_BIKE { X_BELL } else { X_HONK }, b.p, 1.0, 1.0); scatter(mut w, b.p, 9.0) }
+}

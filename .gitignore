@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.tools/
+.work/
+.claude/
+.env*
+*.log
+# Rebuilt by tools/kit.sh; attached to releases instead.
+assets/generated/courierkit.glb

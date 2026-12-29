@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { boot, B } from './sim.mjs';
+const save = g => Float64Array.from(g.tape.slice(0, g.x.dd_save(g.w))), load = (g, t) => { g.tape.set(t); return g.x.dd_load(g.w, t.length); };
+const rich = async () => { const g = await boot(); g.poke(4, 5e5); g.poke(5, 9e4); g.step(5); g.deed(1, 0); g.deed(1, 3); g.deed(2, 7); g.deed(4, 2); g.deed(7, 1); g.deed(8, 2); g.deed(16, 0, 0x3366ff); g.step(600); return g; };
+test('a save brings back everything', async () => { const g = await rich(), t = save(g), h = await boot({ seed: 99 }); assert.equal(load(h, t), 0); assert.deepEqual(h.tell(4), g.tell(4)); });
+test('damage anywhere in a save is noticed', async () => { const t = save(await rich()), step = Math.ceil(t.length / 60); for (let i = 0; i < t.length; i += step) { const c = t.slice(); c[i] += 1; assert.notEqual(load(await boot(), c), 0, `value ${i}`); } });
+test('truncated and nonsense saves are refused', async () => { const t = save(await rich()); for (const n of [0, 3, 50, t.length - 1]) assert.notEqual(load(await boot(), t.slice(0, n)), 0); assert.notEqual(load(await boot(), t.map(() => NaN)), 0); });
+test('a refused save leaves the running game alone', async () => { const g = await rich(), before = g.tell(4), t = save(g); t[20] += 1; load(g, t); assert.deepEqual(g.tell(4), before); });
+test('the same inputs always make the same city', async () => { const play = async () => { const g = await boot({ seed: 5 }); g.deed(10, 0); for (let i = 0; i < 1200; i++) { g.yaw = Math.sin(i / 90) * 2; g.my = 1; g.held = i % 200 < 120 ? B.SPRINT : 0; g.step(1, i % 97 === 0 ? B.JUMP : 0); } return [g.pos, g.tell(4), g.parcels()]; }; assert.deepEqual(await play(), await play()); });

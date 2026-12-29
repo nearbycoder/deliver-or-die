@@ -1,0 +1,4 @@
+// A bot plays the opening on foot. It is a poor courier, so it only has to get most of them there.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { boot } from './sim.mjs'; import { deliver } from './bot.mjs';
+for (const seed of [7, 11, 23, 31]) test(`city ${seed}: the first contracts can be finished and paid`, { concurrency: true }, async t => { const g = await boot({ seed }); g.step(60); let done = 0; const why = []; for (let i = 0; i < 3; i++) { const cash = g.tell(4)[0], o = g.jobs(1).findIndex(j => j.live), r = deliver(g, o); if (r === 'ok') { done++; assert(g.tell(4)[0] > cash, 'paid'); assert(g.results()[0].stars >= 1); } else why.push(r); g.deed(11, 0); g.step(200); } t.diagnostic(`${done} of 3 ${why.join('; ')}`); assert(done >= 1, why.join('; ')); });
+test('the very first contract is winnable from the starting spot', async () => { const g = await boot(); g.step(30); assert.equal(deliver(g, 0), 'ok'); });
