@@ -10,7 +10,7 @@ No sound, sample, texture, model or picture was taken from anywhere else. Sounds
 
 | | Used for | Licence |
 |---|---|---|
-| [Blood](https://blood-lang.org/) 0.0.25 | the simulation | MIT |
+| [Blood](https://blood-lang.org/) 0.0.28 | the simulation | MIT |
 | [Bloodshot](https://github.com/anomalyco/bloodshot) at `3688d04` | modelling and GLB export | MIT |
 | [WASI SDK](https://github.com/WebAssembly/wasi-sdk) 35 | WebAssembly code generation and linking | Apache 2.0 with LLVM exception |
 | [esbuild](https://esbuild.github.io/), [TypeScript](https://www.typescriptlang.org/), [Playwright](https://playwright.dev/) | building and testing | MIT, Apache 2.0, Apache 2.0 |

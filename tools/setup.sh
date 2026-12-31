@@ -4,11 +4,11 @@
 #   tools/setup.sh --models  the above, plus Bloodshot and wgpu, for bloodshot/
 set -euo pipefail
 cd "$(dirname "$0")/.."; mkdir -p .tools/tmp
-blood_version=0.0.25 sdk_version=35 shot=3688d04aaba64108dd1f66d80686ace3171840c2
+blood_version=0.0.28 sdk_version=35 shot=3688d04aaba64108dd1f66d80686ace3171840c2
 case "$(uname -sm)" in
-  'Linux x86_64') host=linux-x86_64 sum=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 sdk=x86_64-linux sdksum=92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72 ;;
-  'Linux aarch64') host=linux-arm64 sum=68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249 sdk=arm64-linux sdksum=9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d ;;
-  'Darwin arm64') host=macos-arm64 sum=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566 sdk=arm64-macos sdksum=257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109 ;;
+  'Linux x86_64') host=linux-x86_64 sum=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b sdk=x86_64-linux sdksum=92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72 ;;
+  'Linux aarch64') host=linux-arm64 sum=657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce sdk=arm64-linux sdksum=9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d ;;
+  'Darwin arm64') host=macos-arm64 sum=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 sdk=arm64-macos sdksum=257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109 ;;
   *) echo "No pinned Blood build for $(uname -sm). See https://blood-lang.org/." >&2; exit 1 ;;
 esac
 check() { if command -v sha256sum >/dev/null; then echo "$1  $2" | sha256sum --check --quiet; else echo "$1  $2" | shasum -a 256 --check --quiet; fi; }
